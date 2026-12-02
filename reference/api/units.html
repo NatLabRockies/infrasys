@@ -1,0 +1,660 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Function data" href="function_data.html"><link rel="prev" title="Quantities" href="quantities.html">
+
+    <!-- Generated with Sphinx 8.2.3 and Furo 2025.09.25 -->
+        <title>Units - Infrastructure Systems Documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=580074bf" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/autodoc_pydantic.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">Infrastructure Systems Documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  
+  <span class="sidebar-brand-text">Infrastructure Systems Documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../how_tos/index.html">How Tos</a><input aria-label="Toggle navigation of How Tos" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../how_tos/storage_backends.html">How to Configure Time Series Storage</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../how_tos/list_time_series.html">How to list existing time series data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../how_tos/read_time_series_by_timestamp.html">How to read time series data by timestamp</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../how_tos/save_system.html">How to save the system</a></li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorials/custom_system.html">Custom System</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorials/benchmark.html">How to Benchmark Different Python Implementations with <code class="docutils literal notranslate"><span class="pre">pytest-benchmark</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorials/benchmark.html#id1">How to Benchmark Different Python Implementations with <code class="docutils literal notranslate"><span class="pre">pytest-benchmark</span></code>.</a></li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">Reference</a><input aria-label="Toggle navigation of Reference" checked="" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2 current has-children"><a class="reference internal" href="index.html">API</a><input aria-label="Toggle navigation of API" checked="" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="system.html">System</a></li>
+<li class="toctree-l3"><a class="reference internal" href="components.html">Components</a></li>
+<li class="toctree-l3"><a class="reference internal" href="time_series.html">Time Series</a></li>
+<li class="toctree-l3"><a class="reference internal" href="location.html">Location</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quantities.html">Quantities</a></li>
+<li class="toctree-l3 current current-page"><a class="current reference internal" href="#">Units</a></li>
+<li class="toctree-l3"><a class="reference internal" href="function_data.html">Function data</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../units.html">Unit-aware models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../system_json.html">Viewing System Data in JSON Format</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../benchmarks.html">Running benchmarks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../benchmarks.html#how-to-benchmark-different-python-implementations-with-pytest-benchmark">How to Benchmark Different Python Implementations with <code class="docutils literal notranslate"><span class="pre">pytest-benchmark</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../explanation/index.html">Explanation</a><input aria-label="Toggle navigation of Explanation" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../explanation/system.html">System</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../explanation/components.html">Components</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../explanation/time_series.html">Time Series</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../explanation/time_series_bulk_io.html">Design: Bulk Time Series Adds and Reads</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../explanation/location.html">Location</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../explanation/serialization.html">Serialization</a></li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../../_sources/reference/api/units.md.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="units">
+<h1>Units<a class="headerlink" href="#units" title="Link to this heading">¶</a></h1>
+<p>See the <a class="reference internal" href="../units.html"><span class="std std-doc">unit-aware model guide</span></a> for help choosing a field representation.</p>
+<section id="annotations-and-mapping-types">
+<h2>Annotations and mapping types<a class="headerlink" href="#annotations-and-mapping-types" title="Link to this heading">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="infrasys.units.Unit">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">Unit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#infrasys.units.UnitSpec" title="infrasys.units.specs.UnitSpec"><span class="pre">UnitSpec</span></a><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#infrasys.units.Unit" title="Link to this definition">¶</a></dt>
+<dd><p>Describe a field whose bare values are stored in the specified unit.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="infrasys.units.PerUnit">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">PerUnit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">PerUnitSpec</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PerUnitSpec</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#infrasys.units.PerUnit" title="Link to this definition">¶</a></dt>
+<dd><p>Describe per-unit storage relative to a base field.</p>
+<p>If <code class="docutils literal notranslate"><span class="pre">unit</span></code> is omitted, the field inherits the base field’s natural unit.
+Bare inputs are already per-unit. Labelled natural-unit inputs are converted
+using the specified base. Specify <code class="docutils literal notranslate"><span class="pre">unit</span></code> when the natural unit differs,
+such as <code class="docutils literal notranslate"><span class="pre">&quot;MW/min&quot;</span></code> for a rate. Structured inputs use typed collections
+or unit-free models. A labelled collection union must have an unambiguous
+mapping or sequence branch. A collection field serializes in a
+<code class="docutils literal notranslate"><span class="pre">{&quot;value&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;unit&quot;:</span> <span class="pre">&quot;pu&quot;}</span></code> envelope. A scalar-or-sequence field uses
+that envelope for sequences and leaves scalar values unwrapped.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="infrasys.units.unit_spec">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">unit_spec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#infrasys.units.UnitSpec" title="infrasys.units.specs.UnitSpec"><span class="pre">UnitSpec</span></a><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#infrasys.units.unit_spec" title="Link to this definition">¶</a></dt>
+<dd><p>Describe a field whose bare values are stored in the specified unit.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="infrasys.units.UnitSpec">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">UnitSpec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">UnitType</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#infrasys.units.UnitSpec" title="Link to this definition">¶</a></dt>
+<dd><p>Immutable metadata descriptor for a field stored in natural units.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="infrasys.units.UnitInput">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">UnitInput</span></span><a class="headerlink" href="#infrasys.units.UnitInput" title="Link to this definition">¶</a></dt>
+<dd><p>A unit mapping with separately typed magnitude and unit fields.</p>
+</dd></dl>
+
+</section>
+<section id="model-mixins">
+<h2>Model mixins<a class="headerlink" href="#model-mixins" title="Link to this heading">¶</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="infrasys.units.HasUnits">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">HasUnits</span></span><a class="headerlink" href="#infrasys.units.HasUnits" title="Link to this definition">¶</a></dt>
+<dd><p>Add unit metadata and representations to a Pydantic model.</p>
+<p>Unit specifications are collected whenever Pydantic builds a model schema.
+Base units are resolved from the owning model without mutating annotations.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="infrasys.units.HasUnits.unit_specs">
+<span class="sig-prename descclassname"><span class="pre">HasUnits.</span></span><span class="sig-name descname"><span class="pre">unit_specs</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#infrasys.units.UnitSpec" title="infrasys.units.UnitSpec"><span class="pre">UnitSpec</span></a><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{}</span></em><a class="headerlink" href="#infrasys.units.HasUnits.unit_specs" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="infrasys.units.HasPerUnit">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">HasPerUnit</span></span><a class="headerlink" href="#infrasys.units.HasPerUnit" title="Link to this definition">¶</a></dt>
+<dd><p>Add system-base representation state to a unit-aware model.</p>
+<p>Create a new model by parsing and validating input data from keyword arguments.</p>
+<p>Raises [<cite>ValidationError</cite>][pydantic_core.ValidationError] if the input data cannot be
+validated to form a valid model.</p>
+<p><cite>self</cite> is explicitly positional-only to allow <cite>self</cite> as a field name.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="infrasys.units.HasPerUnit.bind_system_base">
+<span class="sig-prename descclassname"><span class="pre">HasPerUnit.</span></span><span class="sig-name descname"><span class="pre">bind_system_base</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">base_power</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">SupportsFloat</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#infrasys.units.HasPerUnit.bind_system_base" title="Link to this definition">¶</a></dt>
+<dd><p>Set the system base used for per-unit display.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>base_power</strong> (<em>SupportsFloat</em><em> or </em><em>None</em>) – System base power in MVA, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to clear it. Only fields
+relative to a power base use this reference in system-base display.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">base_power</span></code> is nonnumeric, non-finite, or zero.</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+<section id="representation-modes">
+<h2>Representation modes<a class="headerlink" href="#representation-modes" title="Link to this heading">¶</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="infrasys.units.UnitSystem">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">UnitSystem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#infrasys.units.UnitSystem" title="Link to this definition">¶</a></dt>
+<dd><p>Unit representation strategies for unit-aware model values.</p>
+<p>The selected strategy controls how <code class="docutils literal notranslate"><span class="pre">HasUnits</span></code> values appear in model
+<code class="docutils literal notranslate"><span class="pre">__repr__</span></code> output. It does not alter internal values or serialization.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="infrasys.units.UnitSystem.COMPONENT_BASE">
+<span class="sig-name descname"><span class="pre">COMPONENT_BASE</span></span><a class="headerlink" href="#infrasys.units.UnitSystem.COMPONENT_BASE" title="Link to this definition">¶</a></dt>
+<dd><p>Represent relative values in per-unit against each component’s base.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="infrasys.units.UnitSystem.SYSTEM_BASE">
+<span class="sig-name descname"><span class="pre">SYSTEM_BASE</span></span><a class="headerlink" href="#infrasys.units.UnitSystem.SYSTEM_BASE" title="Link to this definition">¶</a></dt>
+<dd><p>Represent relative values in per-unit against a bound system base.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="infrasys.units.UnitSystem.NATURAL_UNITS">
+<span class="sig-name descname"><span class="pre">NATURAL_UNITS</span></span><a class="headerlink" href="#infrasys.units.UnitSystem.NATURAL_UNITS" title="Link to this definition">¶</a></dt>
+<dd><p>Represent relative values using their declared natural units.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="infrasys.units.get_unit_system">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">get_unit_system</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem"><span class="pre">UnitSystem</span></a></span></span><a class="headerlink" href="#infrasys.units.get_unit_system" title="Link to this definition">¶</a></dt>
+<dd><p>Get the unit representation strategy for the current execution context.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Current strategy for unit-aware model representations.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem">UnitSystem</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="infrasys.units.set_unit_system">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">set_unit_system</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">unit_system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem"><span class="pre">UnitSystem</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem"><span class="pre">UnitSystem</span></a></span></span><a class="headerlink" href="#infrasys.units.set_unit_system" title="Link to this definition">¶</a></dt>
+<dd><p>Set and return the strategy in the current execution context.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>unit_system</strong> (<a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem"><em>UnitSystem</em></a>) – Representation strategy to apply to unit-aware model <code class="docutils literal notranslate"><span class="pre">__repr__</span></code> output.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The strategy active after setting it.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem">UnitSystem</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="infrasys.units.unit_system">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">unit_system</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem"><span class="pre">UnitSystem</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#infrasys.units.unit_system" title="Link to this definition">¶</a></dt>
+<dd><p>Temporarily select a unit representation strategy.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>mode</strong> (<a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem"><em>UnitSystem</em></a>) – Strategy to apply to unit-aware model <code class="docutils literal notranslate"><span class="pre">__repr__</span></code> output in the context.</p>
+</dd>
+<dt class="field-even">Yields<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>None</em></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">previous</span> <span class="o">=</span> <span class="n">get_unit_system</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">unit_system</span><span class="p">(</span><span class="n">UnitSystem</span><span class="o">.</span><span class="n">NATURAL_UNITS</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="k">assert</span> <span class="n">get_unit_system</span><span class="p">()</span> <span class="ow">is</span> <span class="n">UnitSystem</span><span class="o">.</span><span class="n">NATURAL_UNITS</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">assert</span> <span class="n">get_unit_system</span><span class="p">()</span> <span class="ow">is</span> <span class="n">previous</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<section id="conversion-functions-and-registry">
+<h2>Conversion functions and registry<a class="headerlink" href="#conversion-functions-and-registry" title="Link to this heading">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="infrasys.units.convert_to_internal">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">convert_to_internal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#infrasys.units.UnitInput" title="infrasys.units.UnitInput"><span class="pre">UnitInput</span></a><span class="p"><span class="pre">[</span></span><span class="pre">SupportsFloat</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#infrasys.units.UnitSpec" title="infrasys.units.UnitSpec"><span class="pre">UnitSpec</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#infrasys.units.convert_to_internal" title="Link to this definition">¶</a></dt>
+<dd><p>Convert an input value to its internal representation.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>value</strong> (<em>int</em><em>, </em><em>float</em><em>, or </em><a class="reference internal" href="#infrasys.units.UnitInput" title="infrasys.units.UnitInput"><em>UnitInput</em></a>) – Input value. Dict inputs contain <code class="docutils literal notranslate"><span class="pre">value</span></code> and <code class="docutils literal notranslate"><span class="pre">unit</span></code> keys.</p></li>
+<li><p><strong>spec</strong> (<a class="reference internal" href="#infrasys.units.UnitSpec" title="infrasys.units.UnitSpec"><em>UnitSpec</em></a>) – Unit metadata for the field.</p></li>
+<li><p><strong>base_value</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Base quantity value used for per-unit conversion.</p></li>
+<li><p><strong>base_unit</strong> (<em>str</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Unit string declared by the base field.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Value in internal representation.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If input is malformed, units are unknown or incompatible, or a required
+    base is missing, zero, or non-finite.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="infrasys.units.format_for_display">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">format_for_display</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#infrasys.units.UnitSpec" title="infrasys.units.UnitSpec"><span class="pre">UnitSpec</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit_system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem"><span class="pre">UnitSystem</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">system_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">SupportsFloat</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#infrasys.units.format_for_display" title="Link to this definition">¶</a></dt>
+<dd><p>Format an internal value for the selected unit representation.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>value</strong> (<em>float</em>) – Internal value, using per-unit storage for relative quantities.</p></li>
+<li><p><strong>spec</strong> (<a class="reference internal" href="#infrasys.units.UnitSpec" title="infrasys.units.UnitSpec"><em>UnitSpec</em></a>) – Unit metadata for the field.</p></li>
+<li><p><strong>unit_system</strong> (<a class="reference internal" href="#infrasys.units.UnitSystem" title="infrasys.units.UnitSystem"><em>UnitSystem</em></a>) – Representation strategy for the model value.</p></li>
+<li><p><strong>base_value</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Base field value for natural-unit conversion.</p></li>
+<li><p><strong>base_unit</strong> (<em>str</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Unit declared by the base field.</p></li>
+<li><p><strong>system_base</strong> (<em>SupportsFloat</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – System power base in MVA. Fields based on non-power quantities keep
+their component-base representation.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Value formatted with its display unit.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">system_base</span></code> is nonnumeric, non-finite, or zero.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="infrasys.units.ureg">
+<span class="sig-prename descclassname"><span class="pre">infrasys.units.</span></span><span class="sig-name descname"><span class="pre">ureg</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;pint.registry.UnitRegistry</span> <span class="pre">object&gt;</span></em><a class="headerlink" href="#infrasys.units.ureg" title="Link to this definition">¶</a></dt>
+<dd><p>The unit registry stores the definitions and relationships between units.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>filename</strong> – path of the units definition file to load or line-iterable object.
+Empty string to load the default definition file. (default)
+None to leave the UnitRegistry empty.</p></li>
+<li><p><strong>force_ndarray</strong> (<em>bool</em>) – convert any input, scalar or not to a numpy.ndarray.
+(Default: False)</p></li>
+<li><p><strong>force_ndarray_like</strong> (<em>bool</em>) – convert all inputs other than duck arrays to a numpy.ndarray.
+(Default: False)</p></li>
+<li><p><strong>default_as_delta</strong> – In the context of a multiplication of units, interpret
+non-multiplicative units as their <em>delta</em> counterparts.
+(Default: False)</p></li>
+<li><p><strong>autoconvert_offset_to_baseunit</strong> – If True converts offset units in quantities are
+converted to their plain units in multiplicative
+context. If False no conversion happens. (Default: False)</p></li>
+<li><p><strong>on_redefinition</strong> (<em>str</em>) – action to take in case a unit is redefined.
+‘warn’, ‘raise’, ‘ignore’ (Default: ‘raise’)</p></li>
+<li><p><strong>auto_reduce_dimensions</strong> – If True, reduce dimensionality on appropriate operations.
+(Default: False)</p></li>
+<li><p><strong>autoconvert_to_preferred</strong> – If True, converts preferred units on appropriate operations.
+(Default: False)</p></li>
+<li><p><strong>preprocessors</strong> – list of callables which are iteratively ran on any input expression
+or unit string or None for no preprocessor.
+(Default=None)</p></li>
+<li><p><strong>fmt_locale</strong> – locale identifier string, used in <cite>format_babel</cite> or None.
+(Default=None)</p></li>
+<li><p><strong>case_sensitive</strong> (<em>bool</em><em>, </em><em>optional</em>) – Control default case sensitivity of unit parsing. (Default: True)</p></li>
+<li><p><strong>cache_folder</strong> (<em>str</em><em> or </em><em>pathlib.Path</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Specify the folder in which cache files are saved and loaded from.
+If None, the cache is disabled. (default)</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="function_data.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Function data</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="quantities.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Quantities</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2024, National Laboratory of the Rockies (NLR)
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Units</a><ul>
+<li><a class="reference internal" href="#annotations-and-mapping-types">Annotations and mapping types</a><ul>
+<li><a class="reference internal" href="#infrasys.units.Unit"><code class="docutils literal notranslate"><span class="pre">Unit()</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.PerUnit"><code class="docutils literal notranslate"><span class="pre">PerUnit()</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.unit_spec"><code class="docutils literal notranslate"><span class="pre">unit_spec()</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.UnitSpec"><code class="docutils literal notranslate"><span class="pre">UnitSpec</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.UnitInput"><code class="docutils literal notranslate"><span class="pre">UnitInput</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#model-mixins">Model mixins</a><ul>
+<li><a class="reference internal" href="#infrasys.units.HasUnits"><code class="docutils literal notranslate"><span class="pre">HasUnits</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.HasUnits.unit_specs"><code class="docutils literal notranslate"><span class="pre">HasUnits.unit_specs</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.HasPerUnit"><code class="docutils literal notranslate"><span class="pre">HasPerUnit</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.HasPerUnit.bind_system_base"><code class="docutils literal notranslate"><span class="pre">HasPerUnit.bind_system_base()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#representation-modes">Representation modes</a><ul>
+<li><a class="reference internal" href="#infrasys.units.UnitSystem"><code class="docutils literal notranslate"><span class="pre">UnitSystem</span></code></a><ul>
+<li><a class="reference internal" href="#infrasys.units.UnitSystem.COMPONENT_BASE"><code class="docutils literal notranslate"><span class="pre">UnitSystem.COMPONENT_BASE</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.UnitSystem.SYSTEM_BASE"><code class="docutils literal notranslate"><span class="pre">UnitSystem.SYSTEM_BASE</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.UnitSystem.NATURAL_UNITS"><code class="docutils literal notranslate"><span class="pre">UnitSystem.NATURAL_UNITS</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#infrasys.units.get_unit_system"><code class="docutils literal notranslate"><span class="pre">get_unit_system()</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.set_unit_system"><code class="docutils literal notranslate"><span class="pre">set_unit_system()</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.unit_system"><code class="docutils literal notranslate"><span class="pre">unit_system()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#conversion-functions-and-registry">Conversion functions and registry</a><ul>
+<li><a class="reference internal" href="#infrasys.units.convert_to_internal"><code class="docutils literal notranslate"><span class="pre">convert_to_internal()</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.format_for_display"><code class="docutils literal notranslate"><span class="pre">format_for_display()</span></code></a></li>
+<li><a class="reference internal" href="#infrasys.units.ureg"><code class="docutils literal notranslate"><span class="pre">ureg</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=38b66d78"></script>
+    <script src="../../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=3a0c56fd"></script>
+    </body>
+</html>
