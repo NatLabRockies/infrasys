@@ -2,60 +2,20 @@
 
 from __future__ import annotations
 
-from functools import partial
+from dataclasses import replace
 from reprlib import recursive_repr
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, SupportsFloat
 
 from pydantic import BaseModel, GetCoreSchemaHandler, PrivateAttr
 from pydantic_core import core_schema
 
-from .schema import UNIT_SPEC_METADATA_KEY
-from .specs import UnitSpec
+from .annotations import field_metadata
+from .schema_binding import bind_unit_nodes, natural_base_unit
+from .specs import PerUnitSpec, UnitSpec
 from .validation import validate_system_base
 
 if TYPE_CHECKING:
     from pydantic.fields import FieldInfo
-
-
-def bind_unit_nodes(
-    schema: core_schema.CoreSchema, *, model_type: type[HasUnits]
-) -> core_schema.CoreSchema:
-    """Bind only validation schema edges, never defaults or user metadata."""
-    if schema["type"] == "model" and schema["cls"] is not model_type:
-        return schema
-
-    spec = schema.get("metadata", {}).get(UNIT_SPEC_METADATA_KEY)
-    if schema["type"] == "function-wrap" and isinstance(spec, UnitSpec) and spec.base is not None:
-        function = schema["function"]
-        return {
-            **schema,
-            "function": {
-                **function,
-                "function": partial(
-                    function["function"], base_unit=model_type.unit_specs[spec.base].unit
-                ),
-            },
-        }
-
-    if schema["type"] == "model-fields":
-        return {
-            **schema,
-            "fields": {
-                name: {**field, "schema": bind_unit_nodes(field["schema"], model_type=model_type)}
-                for name, field in schema["fields"].items()
-            },
-        }
-    if schema["type"] in (
-        "definitions",
-        "model",
-        "function-before",
-        "function-after",
-        "function-wrap",
-        "default",
-        "nullable",
-    ):
-        return {**schema, "schema": bind_unit_nodes(schema["schema"], model_type=model_type)}
-    return schema
 
 
 class HasUnits:
@@ -65,7 +25,7 @@ class HasUnits:
     Base units are resolved from the owning model without mutating annotations.
     """
 
-    unit_specs: ClassVar[dict[str, UnitSpec]] = {}
+    unit_specs: ClassVar[dict[str, UnitSpec[str]]] = {}
 
     if TYPE_CHECKING:
         model_fields: ClassVar[dict[str, FieldInfo]]
@@ -77,22 +37,23 @@ class HasUnits:
         """Collect and validate unit metadata after field annotations resolve."""
         schema = handler(source_type)
 
-        specs: dict[str, UnitSpec] = {}
+        specs: dict[str, UnitSpec[str]] = {}
         for field_name, field_info in cls.model_fields.items():
-            for metadata in field_info.metadata:
-                if isinstance(metadata, UnitSpec):
-                    specs[field_name] = metadata
+            spec = field_metadata(field_info, UnitSpec)
+            if spec is not None:
+                specs[field_name] = spec
 
         for field_name, spec in specs.items():
-            if spec.base is None:
-                continue
-            if spec.base not in specs:
-                msg = f"{cls.__name__}.{field_name} references base field {spec.base!r}, which has no UnitSpec"
-                raise TypeError(msg)
+            if isinstance(spec, PerUnitSpec):
+                base_unit = natural_base_unit(
+                    spec, model_type=cls, field_name=field_name, unit_specs=specs
+                )
+                if spec.unit is None:
+                    # A descriptor can be shared by models with different bases.
+                    specs[field_name] = replace(spec, unit=base_unit)
 
         cls.unit_specs = specs
-
-        return bind_unit_nodes(schema, model_type=cls)
+        return bind_unit_nodes(schema, model_type=cls, handler=handler)
 
     @property
     def system_base(self) -> float | None:
@@ -119,10 +80,11 @@ class HasUnits:
                 and isinstance(value, (int, float))
                 and not isinstance(value, bool)
             ):
-                base_value = getattr(self, spec.base) if spec.base is not None else None
-                base_unit = (
-                    type(self).unit_specs[spec.base].unit if spec.base is not None else None
-                )
+                base_value = None
+                base_unit = None
+                if isinstance(spec, PerUnitSpec):
+                    base_value = getattr(self, spec.base)
+                    base_unit = type(self).unit_specs[spec.base].unit
                 value = format_for_display(
                     value,
                     spec=spec,
@@ -146,12 +108,12 @@ class HasPerUnit(HasUnits, BaseModel):
         """Return the system base power bound to this model."""
         return self._system_base
 
-    def bind_system_base(self, base_power: float | None) -> None:
+    def bind_system_base(self, base_power: SupportsFloat | None) -> None:
         """Set the system base used for per-unit display.
 
         Parameters
         ----------
-        base_power : float or None
+        base_power : SupportsFloat or None
             System base power to bind to this model, or ``None`` to clear it.
 
         Raises
@@ -159,6 +121,4 @@ class HasPerUnit(HasUnits, BaseModel):
         ValueError
             If ``base_power`` is nonnumeric, non-finite, or zero.
         """
-        if base_power is not None:
-            validate_system_base(base_power)
-        self._system_base = base_power
+        self._system_base = validate_system_base(base_power) if base_power is not None else None

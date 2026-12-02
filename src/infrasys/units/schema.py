@@ -12,13 +12,14 @@ conversion.
 
 from __future__ import annotations
 
-from typing import Final, Generic, Literal, TypeVar, TypedDict
+from typing import Final, Generic, Literal, TypeVar
+
+from typing_extensions import TypedDict
 
 VALUE_KEY: Final = "value"
 UNIT_KEY: Final = "unit"
 PER_UNIT_LABEL: Final[Literal["pu"]] = "pu"
 UNIT_SPEC_METADATA_KEY: Final = "infrasys.unit_spec"
-UNIT_SCHEMA_METADATA_KEY: Final = "infrasys.unit_schema"
 
 
 ValueType = TypeVar("ValueType")
@@ -30,3 +31,12 @@ class UnitInput(TypedDict, Generic[ValueType, UnitType]):
 
     value: ValueType
     unit: UnitType
+
+
+MappingValue = TypeVar("MappingValue")
+MappingUnit = TypeVar("MappingUnit")
+
+
+def unit_mapping(value: MappingValue, unit: MappingUnit) -> dict[str, MappingValue | MappingUnit]:
+    """Build the shared mapping shape for both unit data and schema fields."""
+    return {VALUE_KEY: value, UNIT_KEY: unit}

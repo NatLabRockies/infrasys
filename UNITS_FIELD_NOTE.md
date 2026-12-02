@@ -194,14 +194,12 @@ this note is open.
 
 ### `unit_system` is a new concept here, and does not map cleanly
 
-infrasys already has a `UnitSystem` StrEnum (`cost_curves.py`: `SYSTEM_BASE`,
-`DEVICE_BASE`, `NATURAL_UNITS`), but it is used only for a cost curve's `power_units` — the
-time-series path has no unit-system concept at all. Two mismatches to resolve before
-adopting the column:
+infrasys has `UnitSystem` StrEnums for cost-curve `power_units` and unit display. Both use
+`SYSTEM_BASE`, `COMPONENT_BASE`, and `NATURAL_UNITS`. The time-series path has no unit-system
+concept. Two mismatches must be resolved before adopting the column:
 
-- **Naming.** The store spells the device base `component_base`, deliberately, because it
-  addresses components rather than devices. `DEVICE_BASE` ↔ `component_base` needs an
-  explicit mapping, not an assumption that the names match.
+- **Naming.** The store uses the lowercase value `component_base`, while infrasys uses
+  `COMPONENT_BASE`. The values need an explicit mapping.
 - **Arity.** The store represents **two** bases; infrasys and IS.jl both name **three**.
   `SYSTEM_BASE` has no storage spelling. IS.jl (2026-08-13) resolved this by *rejecting* a
   system-base series at the store boundary rather than downgrading it, on the grounds that

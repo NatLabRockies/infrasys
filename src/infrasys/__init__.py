@@ -26,6 +26,7 @@ from .time_series_transaction import TimeSeriesTransaction
 from .units import (
     HasPerUnit,
     HasUnits,
+    PerUnit,
     Unit,
     UnitSpec,
     UnitSystem,
@@ -40,6 +41,7 @@ __all__ = (
     "BaseQuantity",
     "HasPerUnit",
     "HasUnits",
+    "PerUnit",
     "Unit",
     "UnitSpec",
     "UnitSystem",

@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from infrasys import Component
 from infrasys.cost_curves import (
     CostCurve,
@@ -42,6 +45,24 @@ def test_cost_curve():
     assert cost_curve.value_curve.function_data.proportional_term == 1.0
     assert isinstance(cost_curve.vom_cost.function_data, LinearFunctionData)
     assert cost_curve.vom_cost.function_data.proportional_term == 2.0
+
+
+def test_cost_curve_component_base_serialization() -> None:
+    curve = CostCurve(
+        power_units=UnitSystem.COMPONENT_BASE,
+        value_curve=InputOutputCurve(
+            function_data=LinearFunctionData(proportional_term=1.0, constant_term=2.0)
+        ),
+    )
+    dumped = curve.model_dump(mode="json")
+    assert dumped["power_units"] == "COMPONENT_BASE"
+    assert (
+        CostCurve.model_validate_json(curve.model_dump_json()).power_units
+        is UnitSystem.COMPONENT_BASE
+    )
+    assert not hasattr(UnitSystem, "DEVICE_BASE")
+    with pytest.raises(ValidationError):
+        CostCurve.model_validate({**dumped, "power_units": "DEVICE_BASE"})
 
 
 def test_fuel_curve():

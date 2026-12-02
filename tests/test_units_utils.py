@@ -5,7 +5,7 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from infrasys import HasUnits, Unit
+from infrasys import HasUnits, PerUnit, Unit
 from infrasys.units import UnitSystem
 from infrasys.units.conversion import convert_to_internal, format_for_display
 from infrasys.units.specs import UnitSpec
@@ -13,7 +13,7 @@ from infrasys.units.specs import UnitSpec
 
 class PowerModel(HasUnits, BaseModel):
     base_power: Annotated[float, Unit("MW")]
-    power: Annotated[float, Unit("pu", base="base_power")]
+    power: Annotated[float, PerUnit("MW", base="base_power")]
 
 
 def test_scalar_unit_validation_schema_includes_natural_and_enveloped_values() -> None:
@@ -61,7 +61,7 @@ def test_scalar_unit_schema_allows_runtime_supported_extra_envelope_fields() -> 
 def test_optional_scalar_unit_validation_schema_keeps_null_and_envelope() -> None:
     class OptionalPower(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MW")]
-        power: Annotated[float | None, Unit("pu", base="base_power")] = None
+        power: Annotated[float | None, PerUnit("MW", base="base_power")] = None
 
     schema = OptionalPower.model_json_schema(mode="validation")["properties"]["power"]
 
@@ -132,7 +132,7 @@ def test_convert_to_internal_dict_missing_unit_key() -> None:
 def test_convert_to_internal_normalizes_compatible_units(
     value: float, input_unit: str, base_value: float, base_unit: str, expected: float
 ) -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MVA", base="base_power")
 
     assert (
         convert_to_internal(
@@ -177,7 +177,7 @@ def test_convert_to_internal_normalizes_relative_quantities(
     base_unit: str,
     expected: float,
 ) -> None:
-    spec = UnitSpec(unit=declared_unit, base="base")
+    spec = PerUnit(declared_unit, base="base")
 
     assert (
         convert_to_internal(
@@ -193,7 +193,7 @@ def test_convert_to_internal_normalizes_relative_quantities(
 def test_has_units_converts_scalar_rates_without_losing_time_units() -> None:
     class RateModel(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MW")]
-        ramp: Annotated[float, Unit("MW/min", base="base_power")]
+        ramp: Annotated[float, PerUnit("MW/min", base="base_power")]
 
     assert RateModel(base_power=100.0, ramp={"value": 10.0, "unit": "MW/min"}).ramp == 0.1
     assert RateModel(base_power=100.0, ramp={"value": 10000.0, "unit": "kW/min"}).ramp == 0.1
@@ -204,13 +204,13 @@ def test_convert_to_internal_translates_invalid_relative_units() -> None:
 
     with pytest.raises(ValueError, match="Unknown unit"):
         convert_to_internal(
-            value, spec=UnitSpec(unit="InvalidUnit", base="base"), base_value=100.0, base_unit="MW"
+            value, spec=PerUnit("InvalidUnit", base="base"), base_value=100.0, base_unit="MW"
         )
 
     with pytest.raises(ValueError, match="Unknown unit"):
         convert_to_internal(
             value,
-            spec=UnitSpec(unit="MW/min", base="base"),
+            spec=PerUnit("MW/min", base="base"),
             base_value=100.0,
             base_unit="InvalidUnit",
         )
@@ -237,14 +237,56 @@ def test_convert_to_internal_rejects_invalid_mapping_values(
         convert_to_internal(value, spec=UnitSpec(unit="MW"))
 
 
+def test_convert_to_internal_inherits_the_base_unit_when_omitted() -> None:
+    spec = PerUnit(base="base_power")
+
+    assert (
+        convert_to_internal(
+            {"value": 50000.0, "unit": "kW"}, spec=spec, base_value=100.0, base_unit="MW"
+        )
+        == 0.5
+    )
+    assert convert_to_internal({"value": 0.5, "unit": "pu"}, spec=spec) == 0.5
+    with pytest.raises(ValueError, match="Base unit"):
+        convert_to_internal({"value": 50.0, "unit": "MW"}, spec=spec, base_value=100.0)
+
+
+def test_inherited_unit_rejects_an_empty_base_unit() -> None:
+    spec = PerUnit(base="base_power")
+    with pytest.raises(ValueError, match="base unit"):
+        convert_to_internal(
+            {"value": 50.0, "unit": "dimensionless"},
+            spec=spec,
+            base_value=100.0,
+            base_unit="",
+        )
+    with pytest.raises(ValueError, match="base unit"):
+        format_for_display(
+            0.5,
+            spec=spec,
+            unit_system=UnitSystem.NATURAL_UNITS,
+            base_value=100.0,
+            base_unit="",
+        )
+
+
 def test_convert_to_internal_accepts_explicit_per_unit_value() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MW", base="base_power")
 
     assert convert_to_internal({"value": 0.8, "unit": "pu"}, spec=spec) == 0.8
 
 
+def test_malformed_unit_expression_is_reported_as_a_validation_error() -> None:
+    value = {"value": 1.0, "unit": "(MW"}
+
+    with pytest.raises(ValueError, match="unit"):
+        convert_to_internal(value, spec=Unit("MW"))
+    with pytest.raises(ValidationError, match="unit"):
+        PowerModel.model_validate({"base_power": 100.0, "power": value})
+
+
 def test_convert_to_internal_rejects_unknown_units() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MW", base="base_power")
 
     with pytest.raises(ValueError, match="Unknown unit"):
         convert_to_internal(
@@ -253,7 +295,7 @@ def test_convert_to_internal_rejects_unknown_units() -> None:
 
 
 def test_convert_to_internal_rejects_zero_base() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MW", base="base_power")
 
     with pytest.raises(ValueError, match="non-zero"):
         convert_to_internal(
@@ -262,7 +304,7 @@ def test_convert_to_internal_rejects_zero_base() -> None:
 
 
 def test_convert_to_internal_rejects_base_outside_float_range() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MW", base="base_power")
 
     with pytest.raises(ValueError, match="finite and non-zero"):
         convert_to_internal(
@@ -279,12 +321,12 @@ def test_convert_to_internal_converts_absolute_units() -> None:
 
 
 def test_convert_to_internal_does_not_treat_per_unit_as_a_physical_unit() -> None:
-    with pytest.raises(ValueError, match="declared base"):
-        convert_to_internal({"value": 1.0, "unit": "kg"}, spec=UnitSpec(unit="pu"))
+    with pytest.raises(ValueError, match="incompatible"):
+        convert_to_internal({"value": 1.0, "unit": "pu"}, spec=UnitSpec(unit="MW"))
 
 
 def test_convert_to_internal_missing_base_value() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MVA", base="base_power")
     value = {"value": 1.0, "unit": "MVA"}
 
     with pytest.raises(ValueError, match=r"Base field 'base_power' is required.*not provided"):
@@ -292,7 +334,7 @@ def test_convert_to_internal_missing_base_value() -> None:
 
 
 def test_convert_to_internal_missing_base_unit() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MVA", base="base_power")
     value = {"value": 1.0, "unit": "MVA"}
 
     with pytest.raises(
@@ -302,7 +344,7 @@ def test_convert_to_internal_missing_base_unit() -> None:
 
 
 def test_convert_to_internal_with_invalid_unit() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MVA", base="base_power")
     value = {"value": 100.0, "unit": "InvalidUnit"}
 
     with pytest.raises(ValueError, match="Unknown unit"):
@@ -310,21 +352,43 @@ def test_convert_to_internal_with_invalid_unit() -> None:
 
 
 def test_convert_to_internal_with_dimensionality_error() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MVA", base="base_power")
     value = {"value": 100.0, "unit": "m"}
 
     with pytest.raises(ValueError, match="incompatible"):
         convert_to_internal(value, spec=spec, base_value=100.0, base_unit="MVA")
 
 
-def test_format_for_display_device_base_no_base_value() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        (UnitSystem.COMPONENT_BASE, "0.5 pu"),
+        (UnitSystem.NATURAL_UNITS, "50 MW"),
+        (UnitSystem.SYSTEM_BASE, "0.25 pu (system)"),
+    ],
+)
+def test_format_for_display_inherits_the_base_unit(mode: UnitSystem, expected: str) -> None:
+    assert (
+        format_for_display(
+            0.5,
+            spec=PerUnit(base="base_power"),
+            unit_system=mode,
+            base_value=100,
+            base_unit="MW",
+            system_base=200,
+        )
+        == expected
+    )
 
-    assert format_for_display(0.8, spec=spec, unit_system=UnitSystem.DEVICE_BASE) == "0.8 pu"
+
+def test_format_for_display_component_base_no_base_value() -> None:
+    spec = PerUnit("MVA", base="base_power")
+
+    assert format_for_display(0.8, spec=spec, unit_system=UnitSystem.COMPONENT_BASE) == "0.8 pu"
 
 
 def test_format_for_display_natural_units_no_base() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MVA", base="base_power")
 
     assert (
         format_for_display(0.8, spec=spec, unit_system=UnitSystem.NATURAL_UNITS, base_unit="MVA")
@@ -333,13 +397,13 @@ def test_format_for_display_natural_units_no_base() -> None:
 
 
 def test_format_for_display_system_base_no_base_value() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MVA", base="base_power")
 
     assert format_for_display(0.8, spec=spec, unit_system=UnitSystem.SYSTEM_BASE) == "0.8 pu"
 
 
 def test_format_for_display_system_base_no_system_base() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MVA", base="base_power")
 
     assert (
         format_for_display(
@@ -358,7 +422,7 @@ def test_format_for_display_rejects_invalid_system_bases(system_base: float) -> 
     with pytest.raises(ValueError, match="finite and non-zero"):
         format_for_display(
             0.8,
-            spec=UnitSpec(unit="pu", base="base_power"),
+            spec=PerUnit("MVA", base="base_power"),
             unit_system=UnitSystem.SYSTEM_BASE,
             base_value=100.0,
             base_unit="MVA",

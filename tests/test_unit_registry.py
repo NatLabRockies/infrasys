@@ -5,7 +5,7 @@ from typing import Annotated
 
 from pydantic import BaseModel
 
-from infrasys import Component, HasUnits, System, Unit, ureg
+from infrasys import Component, HasUnits, PerUnit, System, Unit, ureg
 from infrasys.base_quantity import ureg as quantity_registry
 from infrasys.quantities import ActivePower
 from infrasys.units.conversion import ureg as conversion_registry
@@ -18,8 +18,8 @@ class PowerLimits(BaseModel):
 
 class UnitDevice(HasUnits, Component):
     base_power: Annotated[float, Unit("MW")]
-    power: Annotated[float, Unit("pu", base="base_power")]
-    limits: Annotated[PowerLimits, Unit("MW", base="base_power")]
+    power: Annotated[float, PerUnit("MW", base="base_power")]
+    limits: Annotated[PowerLimits, PerUnit("MW", base="base_power")]
     measured_power: ActivePower
 
 
@@ -30,12 +30,14 @@ def test_annotations_and_quantities_share_registry() -> None:
 
 
 def test_system_round_trip_preserves_both_unit_representations(tmp_path: Path) -> None:
-    device = UnitDevice(
-        name="device",
-        base_power=100.0,
-        power={"value": 50000.0, "unit": "kW"},
-        limits={"minimum": 10.0, "maximum": 80.0},
-        measured_power=ureg.Quantity(5000, "kW"),
+    device = UnitDevice.model_validate(
+        {
+            "name": "device",
+            "base_power": 100.0,
+            "power": {"value": 50000.0, "unit": "kW"},
+            "limits": {"value": {"minimum": 10.0, "maximum": 80.0}, "unit": "MW"},
+            "measured_power": ureg.Quantity(5000, "kW"),
+        }
     )
     assert device.power == 0.5
     assert device.limits.maximum == 0.8

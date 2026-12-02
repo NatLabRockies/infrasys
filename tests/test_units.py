@@ -5,7 +5,7 @@ from typing import Annotated
 import pytest
 from infrasys import Component
 
-from infrasys.units import HasPerUnit, Unit, UnitSystem, unit_system
+from infrasys.units import HasPerUnit, PerUnit, Unit, UnitSystem, unit_system
 
 
 class Generator(HasPerUnit, Component):
@@ -14,8 +14,8 @@ class Generator(HasPerUnit, Component):
     name: str
     base_power: Annotated[float, Unit("MVA")]
     rated_voltage: Annotated[float, Unit("kV")]
-    rating: Annotated[float, Unit("pu", base="base_power")]
-    voltage: Annotated[float, Unit("pu", base="rated_voltage")]
+    rating: Annotated[float, PerUnit("MVA", base="base_power")]
+    voltage: Annotated[float, PerUnit("kV", base="rated_voltage")]
 
 
 class SimpleComponent(HasPerUnit, Component):
@@ -23,7 +23,7 @@ class SimpleComponent(HasPerUnit, Component):
 
     name: str
     base_power: Annotated[float, Unit("MVA")]
-    active_power: Annotated[float, Unit("pu", base="base_power")]
+    active_power: Annotated[float, PerUnit("MW", base="base_power")]
 
 
 def test_create_with_pu_values() -> None:
@@ -83,8 +83,8 @@ def test_declared_base_power() -> None:
     assert comp.active_power == 0.5
 
 
-def test_display_device_base() -> None:
-    """Test display in device base (default)."""
+def test_display_component_base() -> None:
+    """Test display in component base (default)."""
     gen = Generator(
         name="G1",
         base_power=100.0,
@@ -196,7 +196,7 @@ def test_display_uses_declared_base_unit() -> None:
     class ComponentNoNaturalUnit(HasPerUnit, Component):
         name: str
         base_power: Annotated[float, Unit("MVA")]
-        rating: Annotated[float, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MVA", base="base_power")]
 
     comp = ComponentNoNaturalUnit(name="C1", base_power=100.0, rating=0.8)
 

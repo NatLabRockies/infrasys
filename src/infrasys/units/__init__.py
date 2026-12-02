@@ -7,10 +7,13 @@ model data.
 
 Notes
 -----
-* Annotate numeric fields with ``Annotated[float, Unit("pu", base="base_field")]``
-* Natural-unit inputs (``{"value": 138, "unit": "kV"}``) are converted to per-unit when ``base`` is set
-* Internal storage is always float (device-base per-unit for relative quantities)
-* Unit representations (device base, system base, or natural units) affect ``__repr__`` only
+* ``Unit("MW")`` stores natural values in MW.
+* ``PerUnit(base="base_power")`` stores values relative to the base and inherits its unit.
+* ``PerUnit("MW/min", base="base_power")`` specifies a different natural unit for a rate.
+* Bare values are already in the field's declared representation. Labelled natural-unit inputs are converted.
+* Structured per-unit fields require unit-free models whose numeric fields share the declared unit.
+* Labelled structured mappings require typed fields and use field names or simple validation aliases.
+* Unit representations (component base, system base, or natural units) affect ``__repr__`` only
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from enum import StrEnum
 from .conversion import convert_to_internal, format_for_display, ureg
 from .mixins import HasPerUnit, HasUnits
 from .schema import UnitInput
-from .specs import Unit, UnitSpec, unit_spec
+from .specs import PerUnit, Unit, UnitSpec, unit_spec
 
 
 class UnitSystem(StrEnum):
@@ -33,20 +36,20 @@ class UnitSystem(StrEnum):
 
     Attributes
     ----------
-    DEVICE_BASE : str
-        Represent relative values in per-unit against each device's base.
+    COMPONENT_BASE : str
+        Represent relative values in per-unit against each component's base.
     SYSTEM_BASE : str
         Represent relative values in per-unit against a bound system base.
     NATURAL_UNITS : str
         Represent relative values using their declared natural units.
     """
 
-    DEVICE_BASE = "DEVICE_BASE"
+    COMPONENT_BASE = "COMPONENT_BASE"
     SYSTEM_BASE = "SYSTEM_BASE"
     NATURAL_UNITS = "NATURAL_UNITS"
 
 
-current_unit_system: UnitSystem = UnitSystem.DEVICE_BASE
+current_unit_system: UnitSystem = UnitSystem.COMPONENT_BASE
 
 
 def get_unit_system() -> UnitSystem:
@@ -109,6 +112,7 @@ def unit_system(mode: UnitSystem) -> Iterator[None]:
 __all__ = [
     "HasPerUnit",
     "HasUnits",
+    "PerUnit",
     "Unit",
     "UnitSpec",
     "UnitSystem",

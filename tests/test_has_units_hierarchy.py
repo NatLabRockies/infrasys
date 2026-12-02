@@ -4,9 +4,19 @@ from typing import Annotated
 
 import pytest
 from infrasys import Component
-from pydantic import BaseModel, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    PlainValidator,
+    WithJsonSchema,
+    model_validator,
+)
+from typing_extensions import TypeAliasType
 
-from infrasys.units import HasPerUnit, HasUnits, Unit, UnitSystem, unit_system
+from infrasys.units import HasPerUnit, HasUnits, PerUnit, Unit, UnitSystem, unit_system
+from infrasys.units.specs import PerUnitSpec
 
 
 class Sensor(HasUnits, Component):
@@ -23,8 +33,8 @@ class Generator(HasPerUnit, Component):
     name: str
     base_power: Annotated[float, Unit("MVA")]
     rated_voltage: Annotated[float, Unit("kV")]
-    rating: Annotated[float, Unit("pu", base="base_power")]
-    voltage: Annotated[float, Unit("pu", base="rated_voltage")]
+    rating: Annotated[float, PerUnit("MVA", base="base_power")]
+    voltage: Annotated[float, PerUnit("kV", base="rated_voltage")]
 
 
 def test_has_units_with_absolute_values() -> None:
@@ -68,8 +78,8 @@ def test_has_per_units_with_natural_unit_input() -> None:
     assert gen.voltage == pytest.approx(1.0, abs=1e-6)
 
 
-def test_has_per_units_repr_device_base() -> None:
-    """Test HasPerUnit repr in device base mode."""
+def test_has_per_units_repr_component_base() -> None:
+    """Test HasPerUnit repr in component base mode."""
     gen = Generator(
         name="Gen1",
         base_power=100.0,
@@ -77,7 +87,7 @@ def test_has_per_units_repr_device_base() -> None:
         rating=0.8,
         voltage=1.0,
     )
-    with unit_system(UnitSystem.DEVICE_BASE):
+    with unit_system(UnitSystem.COMPONENT_BASE):
         repr_str = repr(gen)
         assert "0.8 pu" in repr_str
         assert "1.0 pu" in repr_str
@@ -187,7 +197,9 @@ def test_unit_specs_contains_exactly_annotated_fields() -> None:
     """The class-level registry contains only fields with Unit metadata."""
     assert set(Sensor.unit_specs) == {"temperature", "pressure"}
     assert set(Generator.unit_specs) == {"base_power", "rated_voltage", "rating", "voltage"}
-    assert Generator.unit_specs["rating"].base == "base_power"
+    rating_spec = Generator.unit_specs["rating"]
+    assert isinstance(rating_spec, PerUnitSpec)
+    assert rating_spec.base == "base_power"
     assert Generator.unit_specs["base_power"].unit == "MVA"
 
 
@@ -197,7 +209,7 @@ def test_same_named_classes_resolve_their_own_base_units() -> None:
     def make_generator(base_unit: str) -> type[Component]:
         class Generator(HasUnits, Component):
             base_power: Annotated[float, Unit(base_unit)]
-            rating: Annotated[float, Unit("pu", base="base_power")]
+            rating: Annotated[float, PerUnit("MVA", base="base_power")]
 
         return Generator
 
@@ -222,7 +234,7 @@ def test_same_named_classes_resolve_their_own_base_units() -> None:
 def test_subclasses_can_override_base_units_without_changing_parent_conversion() -> None:
     class Parent(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MVA")]
-        rating: Annotated[float, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MVA", base="base_power")]
 
     class Child(Parent):
         base_power: Annotated[float, Unit("kVA")]
@@ -237,7 +249,7 @@ def test_subclasses_can_override_base_units_without_changing_parent_conversion()
 
 
 def test_reusable_unit_annotations_resolve_each_models_base_unit() -> None:
-    per_unit = Annotated[float, Unit("pu", base="base_power")]
+    per_unit = Annotated[float, PerUnit("MVA", base="base_power")]
 
     class MegavoltDevice(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MVA")]
@@ -258,11 +270,65 @@ def test_reusable_unit_annotations_resolve_each_models_base_unit() -> None:
     assert kilo.rating == pytest.approx(0.8)
 
 
+def test_reused_inherited_unit_spec_resolves_for_each_model() -> None:
+    relative = PerUnit(base="base")
+
+    class MegawattDevice(HasUnits, BaseModel):
+        base: Annotated[float, Unit("MW")]
+        rating: Annotated[float, relative]
+
+    class KilowattDevice(HasUnits, BaseModel):
+        base: Annotated[float, Unit("kW")]
+        rating: Annotated[float, relative]
+
+    class VoltageDevice(HasUnits, BaseModel):
+        base: Annotated[float, Unit("kV")]
+        rating: Annotated[float, relative]
+
+    mega = MegawattDevice.model_validate({"base": 100, "rating": {"value": 50, "unit": "MW"}})
+    kilo = KilowattDevice.model_validate({"base": 100, "rating": {"value": 50, "unit": "kW"}})
+    voltage = VoltageDevice.model_validate({"base": 10, "rating": {"value": 5000, "unit": "V"}})
+    assert mega.rating == kilo.rating == voltage.rating == 0.5
+    assert MegawattDevice.unit_specs["rating"].unit == "MW"
+    assert KilowattDevice.unit_specs["rating"].unit == "kW"
+    assert VoltageDevice.unit_specs["rating"].unit == "kV"
+    assert relative.unit is None
+
+
+def test_inherited_unit_validates_labelled_defaults_after_schema_rebuild() -> None:
+    class Device(HasUnits, BaseModel):
+        model_config = ConfigDict(validate_default=True)
+        base_power: Annotated[float, Unit("MW")] = 100
+        rating: Annotated[float, PerUnit(base="base_power")] = Field(
+            default_factory=lambda: {"value": 50, "unit": "MW"}
+        )
+
+    assert Device().rating == 0.5
+    Device.model_rebuild(force=True)
+    assert Device().rating == 0.5
+    assert Device.unit_specs["rating"].unit == "MW"
+
+
+def test_inherited_unit_follows_a_subclass_base_override() -> None:
+    class Parent(HasUnits, BaseModel):
+        base_power: Annotated[float, Unit("MW")]
+        rating: Annotated[float, PerUnit(base="base_power")]
+
+    class Child(Parent):
+        base_power: Annotated[float, Unit("kW")]
+
+    parent = Parent.model_validate({"base_power": 100, "rating": {"value": 50, "unit": "MW"}})
+    child = Child.model_validate({"base_power": 100, "rating": {"value": 50, "unit": "kW"}})
+    assert parent.rating == child.rating == 0.5
+    assert Parent.unit_specs["rating"].unit == "MW"
+    assert Child.unit_specs["rating"].unit == "kW"
+
+
 @pytest.mark.parametrize("explicit_rebuild", [False, True])
 def test_deferred_unit_annotations_convert_after_model_completion(explicit_rebuild: bool) -> None:
     class DeferredDevice(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MVA")]
-        rating: "Annotated[deferred_rating, Unit('pu', base='base_power')]"
+        rating: "Annotated[deferred_rating, PerUnit('MVA', base='base_power')]"
 
     deferred_rating = float
     if explicit_rebuild:
@@ -276,14 +342,25 @@ def test_deferred_unit_annotations_convert_after_model_completion(explicit_rebui
     assert "0.8 pu" in repr(device)
 
 
+def test_failed_deferred_build_does_not_publish_unresolved_units() -> None:
+    class DeferredDevice(HasUnits, BaseModel):
+        rating: "Annotated[DeferredScalar, PerUnit(base='missing_base')]"
+
+    previous_specs = dict(DeferredDevice.unit_specs)
+    DeferredScalar = float
+    with pytest.raises(TypeError, match="missing_base"):
+        DeferredDevice.model_rebuild()
+    assert DeferredDevice.unit_specs == previous_specs
+
+
 def test_nested_models_keep_their_own_base_units() -> None:
     class Inner(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("kW")]
-        rating: Annotated[float, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MW", base="base_power")]
 
     class Outer(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MW")]
-        rating: Annotated[float, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MW", base="base_power")]
         inner: Inner
 
     device = Outer.model_validate(
@@ -298,10 +375,110 @@ def test_nested_models_keep_their_own_base_units() -> None:
     assert Outer.model_validate_json(device.model_dump_json()).inner.rating == 0.5
 
 
+@pytest.mark.parametrize("inherit_unit", [False, True])
+def test_named_per_unit_aliases_in_lists_resolve_each_models_base(inherit_unit: bool) -> None:
+    spec = PerUnit(base="base") if inherit_unit else PerUnit("MW", base="base")
+    RelativePower = TypeAliasType("RelativePower", Annotated[float, spec])
+
+    class MegawattDevice(HasUnits, BaseModel):
+        base: Annotated[float, Unit("MW")]
+        values: list[RelativePower]
+
+    class KilowattDevice(HasUnits, BaseModel):
+        base: Annotated[float, Unit("kW")]
+        values: list[RelativePower]
+
+    mega = MegawattDevice.model_validate({"base": 100, "values": [{"value": 50, "unit": "MW"}]})
+    kilo = KilowattDevice.model_validate({"base": 100, "values": [{"value": 50, "unit": "kW"}]})
+    assert mega.values == [0.5]
+    assert kilo.values == [0.5]
+    assert MegawattDevice.model_validate_json(mega.model_dump_json()).values == [0.5]
+    assert MegawattDevice.model_json_schema(mode="validation")
+
+
+def test_field_serializer_on_named_per_unit_alias_is_preserved() -> None:
+    RelativePower = TypeAliasType("RelativePower", Annotated[float, PerUnit("MW", base="base")])
+
+    class Device(HasUnits, BaseModel):
+        base: Annotated[float, Unit("MW")]
+        rating: Annotated[
+            RelativePower,
+            PlainSerializer(lambda _: "custom", return_type=str),
+            WithJsonSchema(
+                {"type": "string", "description": "custom output"}, mode="serialization"
+            ),
+        ]
+
+    device = Device.model_validate({"base": 100, "rating": 0.5})
+    assert device.model_dump(warnings="error")["rating"] == "custom"
+    schema = Device.model_json_schema(mode="serialization")["properties"]["rating"]
+    assert schema["type"] == "string"
+    assert schema["description"] == "custom output"
+
+
+@pytest.mark.parametrize("inherit_unit", [False, True])
+def test_named_unit_aliases_are_registered_for_fields_and_bases(inherit_unit: bool) -> None:
+    NaturalPower = TypeAliasType("NaturalPower", Annotated[float, Unit("MW")])
+    spec = PerUnit(base="base") if inherit_unit else PerUnit("MW", base="base")
+    RelativePower = TypeAliasType("RelativePower", Annotated[float, spec])
+
+    class Device(HasUnits, BaseModel):
+        base: NaturalPower
+        rating: RelativePower
+
+    device = Device.model_validate({"base": 100, "rating": {"value": 50, "unit": "MW"}})
+    assert device.rating == 0.5
+    assert set(Device.unit_specs) == {"base", "rating"}
+    assert Device.unit_specs["rating"].unit == "MW"
+    assert "rating='0.5 pu'" in repr(device)
+
+
+def test_models_in_lists_keep_their_own_base_units() -> None:
+    class Inner(HasUnits, BaseModel):
+        base_power: Annotated[float, Unit("kW")]
+        rating: Annotated[float, PerUnit("MW", base="base_power")]
+
+    class Outer(HasUnits, BaseModel):
+        base_power: Annotated[float, Unit("MW")]
+        inner: list[Inner]
+
+    device = Outer.model_validate(
+        {
+            "base_power": 100.0,
+            "inner": [{"base_power": 100.0, "rating": {"value": 50.0, "unit": "kW"}}],
+        }
+    )
+    assert device.inner[0].rating == 0.5
+
+
+def test_mutually_recursive_models_keep_their_own_base_units() -> None:
+    class First(HasUnits, BaseModel):
+        base: Annotated[float, Unit("MW")]
+        rating: Annotated[float, PerUnit("MW", base="base")]
+        other: "Second | None" = None
+
+    class Second(HasUnits, BaseModel):
+        base: Annotated[float, Unit("kW")]
+        rating: Annotated[float, PerUnit("MW", base="base")]
+        other: "First | None" = None
+
+    First.model_rebuild()
+    device = First.model_validate(
+        {
+            "base": 100,
+            "rating": {"value": 50, "unit": "MW"},
+            "other": {"base": 100, "rating": {"value": 50, "unit": "kW"}},
+        }
+    )
+    assert device.rating == 0.5
+    assert device.other is not None and device.other.rating == 0.5
+    assert First.model_validate_json(device.model_dump_json()) == device
+
+
 def test_unit_binding_preserves_multiple_model_validators() -> None:
     class Device(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MW")]
-        rating: Annotated[float, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MW", base="base_power")]
 
         @model_validator(mode="before")
         @classmethod
@@ -320,12 +497,35 @@ def test_unit_binding_preserves_multiple_model_validators() -> None:
     assert device.rating == 0.5
 
 
-def test_missing_base_unit_field_raises_at_class_creation() -> None:
+def test_unit_metadata_is_collected_from_optional_annotated_fields() -> None:
+    class Device(HasUnits, BaseModel):
+        base_power: Annotated[float, Unit("MW")] | None
+        rating: Annotated[float, PerUnit("MW", base="base_power")] | None
+
+    device = Device.model_validate({"base_power": 100, "rating": {"value": 50, "unit": "MW"}})
+    assert device.rating == 0.5
+    assert set(Device.unit_specs) == {"base_power", "rating"}
+    assert "rating='0.5 pu'" in repr(device)
+
+
+@pytest.mark.parametrize("unit", ["MW", None])
+def test_missing_base_unit_field_raises_at_class_creation(unit: str | None) -> None:
     """Reject a base reference that does not name a unit-annotated field."""
     with pytest.raises(TypeError, match="missing_base"):
 
         class InvalidComponent(HasUnits, Component):
-            rating: Annotated[float, Unit("pu", base="missing_base")]
+            rating: Annotated[float, PerUnit(unit, base="missing_base")]
+
+
+def test_missing_base_is_rejected_even_if_a_plain_validator_replaces_the_unit_validator() -> None:
+    with pytest.raises(TypeError, match="missing_base"):
+
+        class InvalidDevice(HasUnits, BaseModel):
+            rating: Annotated[
+                float,
+                PerUnit("MW", base="missing_base"),
+                PlainValidator(float),
+            ]
 
 
 @pytest.mark.parametrize("schema_type", ["definitions", "model"])
@@ -338,7 +538,7 @@ def test_dictionary_defaults_are_not_traversed_as_core_schemas(
 
     class Device(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MW")] = 100.0
-        rating: Annotated[float, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MW", base="base_power")]
         settings: dict[str, object] = default_settings
 
     device = Device.model_validate({"rating": {"value": 50.0, "unit": "MW"}})

@@ -1,14 +1,18 @@
-from typing import Annotated
+from decimal import Decimal
+from typing import Annotated, SupportsFloat
 
+import numpy as np
 import pytest
-from infrasys import Component
 from pydantic import BaseModel
 
+from infrasys import Component
 from infrasys.units import (
     HasPerUnit,
     HasUnits,
+    PerUnit,
     Unit,
     UnitSystem,
+    format_for_display,
     get_unit_system,
     set_unit_system,
     unit_system,
@@ -18,14 +22,14 @@ from infrasys.units import (
 class Demo(HasPerUnit, Component):
     name: str
     base_power: Annotated[float, Unit("MVA")]
-    rating: Annotated[float, Unit("pu", base="base_power")]
-    optional_rating: Annotated[float | None, Unit("pu", base="base_power")] = None
+    rating: Annotated[float, PerUnit("MVA", base="base_power")]
+    optional_rating: Annotated[float | None, PerUnit("MVA", base="base_power")] = None
 
 
 class DisplayFields(HasUnits, BaseModel):
     base_power: Annotated[float, Unit("MW")]
-    rating: Annotated[float, Unit("pu", base="base_power")]
-    optional_rating: Annotated[float | None, Unit("pu", base="base_power")] = None
+    rating: Annotated[float, PerUnit("MW", base="base_power")]
+    optional_rating: Annotated[float | None, PerUnit("MW", base="base_power")] = None
 
 
 class InheritedDisplayFields(DisplayFields):
@@ -40,14 +44,14 @@ class InheritedDisplayFields(DisplayFields):
     ],
 )
 @pytest.mark.parametrize(
-    "mode", [UnitSystem.DEVICE_BASE, UnitSystem.SYSTEM_BASE, UnitSystem.NATURAL_UNITS]
+    "mode", [UnitSystem.COMPONENT_BASE, UnitSystem.SYSTEM_BASE, UnitSystem.NATURAL_UNITS]
 )
 def test_optional_unit_fields_remain_none_in_direct_and_inherited_models(
     model_type: type[DisplayFields], mode: UnitSystem
 ) -> None:
     model = model_type(base_power=100.0, rating=0.5)
     expected_rating = {
-        UnitSystem.DEVICE_BASE: "0.5 pu",
+        UnitSystem.COMPONENT_BASE: "0.5 pu",
         UnitSystem.SYSTEM_BASE: "0.5 pu",
         UnitSystem.NATURAL_UNITS: "50 MW",
     }[mode]
@@ -60,7 +64,10 @@ def test_optional_unit_fields_remain_none_in_direct_and_inherited_models(
     assert f"rating='{expected_rating}'" in rendered
 
 
-@pytest.mark.parametrize("system_base", [0.0, float("inf"), float("nan"), True, 10**400])
+@pytest.mark.parametrize(
+    "system_base",
+    [0.0, float("inf"), float("nan"), True, np.bool_(True), np.complex128(100 + 2j), 10**400],
+)
 def test_system_base_binding_rejects_invalid_values(system_base: float) -> None:
     device = Demo(name="demo", base_power=100.0, rating=0.5)
 
@@ -70,13 +77,35 @@ def test_system_base_binding_rejects_invalid_values(system_base: float) -> None:
     assert device.system_base is None
 
 
+@pytest.mark.parametrize("system_base", [np.int64(200), Decimal("200")])
+def test_system_base_accepts_numeric_float_convertible_values(system_base: SupportsFloat) -> None:
+    device = Demo(name="demo", base_power=100.0, rating=0.5)
+    device.bind_system_base(system_base)
+
+    assert device.system_base == 200.0
+    assert isinstance(device.system_base, float)
+    with unit_system(UnitSystem.SYSTEM_BASE):
+        assert "rating='0.25 pu (system)'" in repr(device)
+    assert (
+        format_for_display(
+            0.5,
+            spec=PerUnit("MVA", base="base_power"),
+            unit_system=UnitSystem.SYSTEM_BASE,
+            base_value=100.0,
+            base_unit="MVA",
+            system_base=system_base,
+        )
+        == "0.25 pu (system)"
+    )
+
+
 def test_optional_per_unit_field_remains_none_after_system_binding() -> None:
     device = Demo(name="demo", base_power=100.0, rating=0.5)
     device.bind_system_base(200.0)
 
     assert device.system_base == 200.0
     for mode, expected_rating in (
-        (UnitSystem.DEVICE_BASE, "0.5 pu"),
+        (UnitSystem.COMPONENT_BASE, "0.5 pu"),
         (UnitSystem.SYSTEM_BASE, "0.25 pu (system)"),
         (UnitSystem.NATURAL_UNITS, "50 MVA"),
     ):
@@ -105,9 +134,13 @@ def test_unit_system_context_manager_switch() -> None:
     assert "pu" in repr(demo)
 
 
-def test_unit_system_is_a_string_enum() -> None:
-    assert isinstance(UnitSystem.DEVICE_BASE, str)
-    assert str(UnitSystem.DEVICE_BASE) == "DEVICE_BASE"
+def test_component_base_is_a_string_enum_without_the_old_name() -> None:
+    assert isinstance(UnitSystem.COMPONENT_BASE, str)
+    assert str(UnitSystem.COMPONENT_BASE) == "COMPONENT_BASE"
+    assert UnitSystem("COMPONENT_BASE") is UnitSystem.COMPONENT_BASE
+    assert not hasattr(UnitSystem, "DEVICE_BASE")
+    with pytest.raises(ValueError):
+        UnitSystem("DEVICE_BASE")
 
 
 def test_set_unit_system_returns_effective_mode() -> None:
@@ -141,7 +174,7 @@ def test_boolean_field_assignment_is_not_formatted_as_a_unit() -> None:
     model = DisplayFields(base_power=100.0, rating=0.5)
     model.rating = True
 
-    with unit_system(UnitSystem.DEVICE_BASE):
+    with unit_system(UnitSystem.COMPONENT_BASE):
         rendered = repr(model)
 
     assert "rating=True" in rendered
@@ -155,9 +188,9 @@ def test_structured_values_remain_representable_in_every_display_mode(mode: Unit
 
     class Device(HasPerUnit, BaseModel):
         base_power: Annotated[float, Unit("MW")]
-        limits: Annotated[Limits, Unit("MW", base="base_power")]
+        limits: Annotated[Limits, PerUnit("MW", base="base_power")]
 
-    device = Device.model_validate({"base_power": 100.0, "limits": {"minimum": 50.0}})
+    device = Device.model_validate({"base_power": 100.0, "limits": {"minimum": 0.5}})
     device.bind_system_base(200.0)
     with unit_system(mode):
         assert "Limits(minimum=0.5)" in repr(device)

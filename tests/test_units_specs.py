@@ -8,8 +8,7 @@ import pytest
 from infrasys import Component
 from pydantic import BaseModel, ValidationError
 
-from infrasys.units import HasUnits, Unit
-from infrasys.units.specs import UnitSpec
+from infrasys.units import HasUnits, PerUnit, Unit
 
 
 def test_unitspec_dict_input_no_base() -> None:
@@ -31,7 +30,7 @@ def test_unitspec_dict_input_with_conversion() -> None:
         """Generator with units."""
 
         base_power: Annotated[float, Unit("MVA")]
-        rating: Annotated[float, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MVA", base="base_power")]
 
     gen = Generator(name="Gen1", base_power=100.0, rating={"value": 80.0, "unit": "MVA"})  # type: ignore[arg-type]
     assert gen.rating == 0.8
@@ -41,8 +40,8 @@ def test_unitspec_dict_input_with_conversion() -> None:
 def test_scalar_units_preserve_optional_types_and_natural_conversion(json_input: bool) -> None:
     class Device(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MW")]
-        rating: Annotated[float, Unit("pu", base="base_power")]
-        optional_rating: Annotated[float | None, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MW", base="base_power")]
+        optional_rating: Annotated[float | None, PerUnit("MW", base="base_power")]
 
     data = {
         "base_power": 100.0,
@@ -65,10 +64,10 @@ def test_scalar_units_preserve_optional_types_and_natural_conversion(json_input:
 
 
 def test_unit_annotations_are_immutable() -> None:
-    spec = UnitSpec(unit="pu", base="base_power")
+    spec = PerUnit("MW", base="base_power")
 
     with pytest.raises(FrozenInstanceError):
-        spec.base = "other_base"
+        setattr(spec, "base", "other_base")
 
 
 def test_unitspec_invalid_input_type() -> None:
@@ -96,7 +95,7 @@ def test_structured_unit_json_schema_describes_serialized_values() -> None:
 
     class Device(HasUnits, BaseModel):
         base_power: Annotated[float, Unit("MW")]
-        limits: Annotated[Limits, Unit("MW", base="base_power")]
+        limits: Annotated[Limits, PerUnit("MW", base="base_power")]
 
     schema = Device.model_json_schema(mode="serialization")
     limits_schema = schema["properties"]["limits"]
@@ -115,7 +114,7 @@ def test_unitspec_validation_and_serialization_schemas() -> None:
 
         name: str
         base_power: Annotated[float, Unit("MVA")]
-        rating: Annotated[float, Unit("pu", base="base_power")]
+        rating: Annotated[float, PerUnit("MVA", base="base_power")]
 
     validation_schema = Generator.model_json_schema(mode="validation")
     for field_name in ("base_power", "rating"):

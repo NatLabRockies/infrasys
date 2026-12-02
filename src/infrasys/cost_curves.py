@@ -11,7 +11,7 @@ from infrasys.value_curves import AverageRateCurve, IncrementalCurve, InputOutpu
 
 class UnitSystem(StrEnum):
     SYSTEM_BASE = "SYSTEM_BASE"
-    DEVICE_BASE = "DEVICE_BASE"
+    COMPONENT_BASE = "COMPONENT_BASE"
     NATURAL_UNITS = "NATURAL_UNITS"
 
 
