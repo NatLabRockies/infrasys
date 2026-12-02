@@ -1,3 +1,4 @@
+import asyncio
 from decimal import Decimal
 from typing import Annotated, SupportsFloat
 
@@ -132,6 +133,44 @@ def test_unit_system_context_manager_switch() -> None:
         s = repr(demo)
         assert "system" in s or "pu" in s
     assert "pu" in repr(demo)
+
+
+def test_display_contexts_are_isolated_between_tasks() -> None:
+    async def overlap() -> None:
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def render() -> UnitSystem:
+            with unit_system(UnitSystem.NATURAL_UNITS):
+                entered.set()
+                await release.wait()
+                return get_unit_system()
+
+        with unit_system(UnitSystem.SYSTEM_BASE):
+            task = asyncio.create_task(render())
+            await entered.wait()
+            parent_mode = get_unit_system()
+            release.set()
+            assert await task is UnitSystem.NATURAL_UNITS
+            assert parent_mode is get_unit_system() is UnitSystem.SYSTEM_BASE
+
+    original = get_unit_system()
+    asyncio.run(overlap())
+    assert get_unit_system() is original
+
+
+def test_system_display_uses_a_common_power_unit_and_leaves_voltage_on_its_base() -> None:
+    class Meter(HasPerUnit):
+        base: Annotated[float, Unit("kW")]
+        voltage_base: Annotated[float, Unit("kV")]
+        power: Annotated[float, PerUnit(base="base")]
+        voltage: Annotated[float, PerUnit(base="voltage_base")]
+
+    device = Meter(base=100_000, voltage_base=13.8, power=0.5, voltage=1.0)
+    device.bind_system_base(200)
+    with unit_system(UnitSystem.SYSTEM_BASE):
+        assert "power='0.25 pu (system)'" in repr(device)
+        assert "voltage='1.0 pu'" in repr(device)
 
 
 def test_component_base_is_a_string_enum_without_the_old_name() -> None:

@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import types
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Generic, SupportsFloat, TypeVar, Union, get_args, get_origin, overload
 
 from pydantic import BaseModel, GetCoreSchemaHandler
 from pydantic_core import core_schema
 
-from .annotations import contains_metadata, is_numeric_unit_field, unit_value_type
+from .annotations import (
+    contains_metadata,
+    is_numeric_unit_field,
+    is_sequence_value,
+    structured_payload_type,
+    unit_value_type,
+    uses_unit_envelope,
+)
 from .conversion import convert_unit_magnitude, resolve_natural_unit
 from .pydantic_schema import scalar_schema, structured_schema
 from .schema import PER_UNIT_LABEL
@@ -26,7 +34,7 @@ class UnitSpec(Generic[UnitType]):
     unit: UnitType
 
     def __post_init__(self) -> None:
-        if not isinstance(self.unit, str) or not self.unit or self.unit == PER_UNIT_LABEL:
+        if not isinstance(self.unit, str) or self.unit.strip() in ("", PER_UNIT_LABEL):
             msg = "Unit must be a non-empty natural unit, not 'pu'"
             raise ValueError(msg)
 
@@ -85,11 +93,27 @@ class PerUnitSpec(UnitSpec[UnitType]):
         """Build the schema for a base-relative field."""
         actual_type = unit_value_type(source_type)
         inner_schema = handler(source_type)
-        if isinstance(actual_type, type) and issubclass(actual_type, BaseModel):
+        envelope = uses_unit_envelope(actual_type)
+        mixed_sequences = False
+        if get_origin(actual_type) in (Union, types.UnionType) and not envelope:
+            choices = [item for item in get_args(actual_type) if item is not type(None)]
+            structured = [item for item in choices if uses_unit_envelope(item)]
+            mixed_sequences = bool(structured) and all(
+                get_origin(unit_value_type(item)) in (list, tuple, set, frozenset, Sequence)
+                for item in structured
+            )
+        if envelope or mixed_sequences:
             if contains_metadata(actual_type, UnitSpec, seen=set()):
-                msg = "Structured per-unit fields require a unit-free model"
+                msg = "Structured per-unit fields require a unit-free model or collection"
                 raise TypeError(msg)
-            return structured_schema(self, actual_type, source_type, inner_schema)
+            return structured_schema(
+                self,
+                actual_type,
+                source_type,
+                inner_schema,
+                handler,
+                mixed_sequences=mixed_sequences,
+            )
         return scalar_schema(self, inner_schema, base=self.base)
 
     def convert_structured_value(
@@ -139,7 +163,7 @@ class PerUnitSpec(UnitSpec[UnitType]):
         """Convert a typed numeric field or a nested unit-free container."""
         if value is None:
             return None
-        annotation = unit_value_type(annotation)
+        annotation = structured_payload_type(annotation, value)
         origin = get_origin(annotation)
         arguments = get_args(annotation)
         if is_numeric_unit_field(annotation):
@@ -167,7 +191,7 @@ class PerUnitSpec(UnitSpec[UnitType]):
                 base_value=base_value,
                 base_unit=base_unit,
             )
-        if origin in (list, tuple, set, frozenset, dict):
+        if origin in (list, tuple, set, frozenset, dict, Mapping, Sequence):
             return self.convert_structured_collection(
                 value,
                 annotation=annotation,
@@ -179,7 +203,9 @@ class PerUnitSpec(UnitSpec[UnitType]):
         # the outer unit. Reject them rather than silently skip numeric data.
         if (
             annotation is Any
-            or annotation in (object, list, tuple, set, frozenset, dict)
+            or annotation in (object, list, tuple, set, frozenset, dict, Sequence, Mapping)
+            or isinstance(value, Mapping)
+            or is_sequence_value(value)
             or (isinstance(value, SupportsFloat) and not isinstance(value, bool))
         ):
             msg = "Labelled structured values require supported, explicit field types"
@@ -198,8 +224,8 @@ class PerUnitSpec(UnitSpec[UnitType]):
         """Convert typed sequences and mappings in a structured value."""
         origin = get_origin(annotation)
         arguments = get_args(annotation)
-        if origin is dict and isinstance(value, dict):
-            if len(arguments) != 2:
+        if origin in (dict, Mapping):
+            if not isinstance(value, Mapping) or len(arguments) != 2:
                 msg = "Labelled structured mappings require typed values"
                 raise ValueError(msg)
             return {
@@ -212,8 +238,9 @@ class PerUnitSpec(UnitSpec[UnitType]):
                 )
                 for key, item in value.items()
             }
-        if not isinstance(value, (list, tuple, set, frozenset)):
-            return value
+        if not is_sequence_value(value):
+            msg = "Labelled structured sequences require a sequence of items"
+            raise ValueError(msg)
         if not arguments:
             msg = "Labelled structured collections require typed items"
             raise ValueError(msg)
@@ -257,7 +284,11 @@ def per_unit(unit: str | None = None, *, base: str) -> PerUnitSpec[str] | PerUni
     If ``unit`` is omitted, the field inherits the base field's natural unit.
     Bare inputs are already per-unit. Labelled natural-unit inputs are converted
     using the specified base. Specify ``unit`` when the natural unit differs,
-    such as ``"MW/min"`` for a rate. Structured inputs must use unit-free models.
+    such as ``"MW/min"`` for a rate. Structured inputs use typed collections
+    or unit-free models. A labelled collection union must have an unambiguous
+    mapping or sequence branch. A collection field serializes in a
+    ``{"value": ..., "unit": "pu"}`` envelope. A scalar-or-sequence field uses
+    that envelope for sequences and leaves scalar values unwrapped.
     """
     if unit is None:
         inherited: PerUnitSpec[str | None] = PerUnitSpec(unit=None, base=base)

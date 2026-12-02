@@ -9,9 +9,10 @@ field's unit.
 from __future__ import annotations
 
 import types
-from typing import TYPE_CHECKING, Annotated, TypeVar, Union, get_args, get_origin
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Annotated, TypeGuard, TypeVar, Union, get_args, get_origin
 
-from pydantic import BaseModel
+from pydantic import BaseModel, RootModel
 from typing_extensions import TypeAliasType
 
 if TYPE_CHECKING:
@@ -72,8 +73,8 @@ def type_alias_value(annotation: object) -> object:
         raise ValueError(msg) from error
 
 
-def unit_value_type(annotation: object) -> object:
-    """Return the value type underlying aliases, optional and annotated fields."""
+def unit_value_type(annotation: object, *, unwrap_optional: bool = True) -> object:
+    """Unwrap aliases and metadata, optionally keeping a field's outer union with None."""
     seen_aliases: set[object] = set()
     while True:
         alias = get_origin(annotation) or annotation
@@ -87,12 +88,93 @@ def unit_value_type(annotation: object) -> object:
         if origin is Annotated:
             annotation = get_args(annotation)[0]
             continue
-        if origin in (Union, types.UnionType):
+        if unwrap_optional and origin in (Union, types.UnionType):
             values = tuple(item for item in get_args(annotation) if item is not type(None))
             if len(values) == 1:
                 annotation = values[0]
                 continue
         return annotation
+
+
+def container_shape(annotation: object) -> type[list] | type[dict] | None:
+    """Map model and collection annotations to their JSON input shape."""
+    annotation = unit_value_type(annotation)
+    if isinstance(annotation, type) and issubclass(annotation, RootModel):
+        annotation = unit_value_type(annotation.model_fields["root"].annotation)
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return dict
+    origin = get_origin(annotation)
+    if origin in (dict, Mapping):
+        return dict
+    if origin in (list, tuple, set, frozenset, Sequence):
+        return list
+    return None
+
+
+def has_scalar_root(annotation: object, *, include_none: bool = False) -> bool:
+    """Identify root-model branches with scalar payloads, optionally including null."""
+    annotation = unit_value_type(annotation)
+    if get_origin(annotation) in (Union, types.UnionType):
+        return any(
+            has_scalar_root(item, include_none=include_none) for item in get_args(annotation)
+        )
+    if not isinstance(annotation, type) or not issubclass(annotation, RootModel):
+        return False
+    root = unit_value_type(annotation.model_fields["root"].annotation, unwrap_optional=False)
+    members = get_args(root) if get_origin(root) in (Union, types.UnionType) else (root,)
+    return any(
+        include_none if unit_value_type(item) is type(None) else container_shape(item) is None
+        for item in members
+    )
+
+
+def uses_unit_envelope(annotation: object) -> bool:
+    """Models and typed collections serialize their per-unit values in an envelope."""
+    annotation = unit_value_type(annotation)
+    if get_origin(annotation) in (Union, types.UnionType):
+        return all(
+            uses_unit_envelope(item) for item in get_args(annotation) if item is not type(None)
+        )
+    return (isinstance(annotation, type) and issubclass(annotation, BaseModel)) or container_shape(
+        annotation
+    ) is not None
+
+
+def structured_payload_type(annotation: object, value: object) -> object:
+    """Select a union's payload branch without coercing the data."""
+    annotation = unit_value_type(annotation)
+    if isinstance(annotation, type) and issubclass(annotation, RootModel):
+        return structured_payload_type(annotation.model_fields["root"].annotation, value)
+    if get_origin(annotation) not in (Union, types.UnionType):
+        return annotation
+    if isinstance(value, Mapping):
+        shape: type[dict] | type[list] = dict
+    elif is_sequence_value(value):
+        shape = list
+    else:
+        choices = [item for item in get_args(annotation) if has_scalar_root(item)]
+        if not choices:
+            return annotation
+        if isinstance(value, (str, bool)) and any(
+            unit_value_type(item) is type(value) for item in get_args(annotation)
+        ):
+            return type(value)
+        if len(choices) != 1:
+            msg = "Labelled structured values require one unambiguous scalar branch"
+            raise ValueError(msg)
+        return structured_payload_type(choices[0], value)
+    choices = [item for item in get_args(annotation) if container_shape(item) is shape]
+    if len(choices) != 1:
+        msg = f"Labelled structured values require one unambiguous {shape.__name__} branch"
+        raise ValueError(msg)
+    return structured_payload_type(choices[0], value)
+
+
+def is_sequence_value(value: object) -> TypeGuard[Sequence | set | frozenset]:
+    """Recognize collection inputs without treating text as a sequence of values."""
+    return isinstance(value, (Sequence, set, frozenset)) and not isinstance(
+        value, (str, bytes, bytearray)
+    )
 
 
 def is_numeric_unit_field(annotation: object) -> bool:

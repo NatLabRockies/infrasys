@@ -320,9 +320,30 @@ def test_convert_to_internal_converts_absolute_units() -> None:
     assert convert_to_internal({"value": 13800.0, "unit": "V"}, spec=UnitSpec(unit="kV")) == 13.8
 
 
-def test_convert_to_internal_does_not_treat_per_unit_as_a_physical_unit() -> None:
+@pytest.mark.parametrize("unit", ["kg", "MW"])
+def test_pu_is_reserved_for_per_unit_inputs(unit: str) -> None:
+    class Measure(HasUnits, BaseModel):
+        reading: Annotated[float, Unit(unit)]
+
+    with pytest.raises(ValueError, match="reserved"):
+        convert_to_internal({"value": 1.0, "unit": "pu"}, spec=Unit(unit))
+    with pytest.raises(ValidationError, match="reserved"):
+        Measure.model_validate({"reading": {"value": 1.0, "unit": " pu "}})
+
+
+@pytest.mark.parametrize("natural_unit", ["MWh", "kWh", "kW * hour"])
+def test_energy_over_a_power_base_is_not_per_unit(natural_unit: str) -> None:
+    spec = PerUnit(natural_unit, base="base")
     with pytest.raises(ValueError, match="incompatible"):
-        convert_to_internal({"value": 1.0, "unit": "pu"}, spec=UnitSpec(unit="MW"))
+        convert_to_internal({"value": 5, "unit": "MWh"}, spec=spec, base_value=100, base_unit="MW")
+    with pytest.raises(ValueError, match="incompatible"):
+        format_for_display(
+            1, spec=spec, base_value=100, base_unit="MW", unit_system=UnitSystem.COMPONENT_BASE
+        )
+    # Energy relative to an energy base is a dimensionless ratio.
+    assert convert_to_internal(
+        {"value": 5, "unit": "MWh"}, spec=spec, base_value=100, base_unit="MWh"
+    ) == pytest.approx(0.05)
 
 
 def test_convert_to_internal_missing_base_value() -> None:
@@ -418,13 +439,16 @@ def test_format_for_display_system_base_no_system_base() -> None:
 
 
 @pytest.mark.parametrize("system_base", [0.0, float("inf"), float("nan"), True])
-def test_format_for_display_rejects_invalid_system_bases(system_base: float) -> None:
+@pytest.mark.parametrize("base_unit", ["MVA", "kV"])
+def test_format_for_display_rejects_invalid_system_bases(
+    system_base: float, base_unit: str
+) -> None:
     with pytest.raises(ValueError, match="finite and non-zero"):
         format_for_display(
             0.8,
-            spec=PerUnit("MVA", base="base_power"),
+            spec=PerUnit(base="base_power"),
             unit_system=UnitSystem.SYSTEM_BASE,
             base_value=100.0,
-            base_unit="MVA",
+            base_unit=base_unit,
             system_base=system_base,
         )

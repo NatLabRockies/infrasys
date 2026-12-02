@@ -13,26 +13,35 @@ behavior and can remove required keys.
 
 from __future__ import annotations
 
+import types
 from functools import partial
-from typing import TYPE_CHECKING, get_args
+from typing import TYPE_CHECKING, Union, get_args, get_origin
 
+from pydantic import BaseModel, RootModel
 from pydantic_core import core_schema
 
+from .annotations import has_scalar_root, is_sequence_value, unit_value_type, uses_unit_envelope
 from .conversion import convert_unit_input, convert_unit_magnitude, resolve_natural_unit
 from .schema import PER_UNIT_LABEL, UNIT_KEY, UNIT_SPEC_METADATA_KEY, VALUE_KEY, unit_mapping
 from .validation import parse_unit, reject_boolean_magnitude, validate_conversion_base
 
 if TYPE_CHECKING:
-    from pydantic import BaseModel
+    from pydantic import GetCoreSchemaHandler
 
     from .specs import PerUnitSpec, UnitSpec
 
 
 def serialize_structured(
-    value: object, next_serializer: core_schema.SerializerFunctionWrapHandler
-) -> dict[str, object]:
-    """Serialize the model with Pydantic and mark its value as per-unit."""
-    return unit_mapping(next_serializer(value), PER_UNIT_LABEL)
+    value: object,
+    next_serializer: core_schema.SerializerFunctionWrapHandler,
+    *,
+    mixed_sequences: bool = False,
+) -> object:
+    """Serialize with Pydantic and mark structured values as per-unit."""
+    serialized = next_serializer(value)
+    if mixed_sequences and not is_sequence_value(value):
+        return serialized
+    return unit_mapping(serialized, PER_UNIT_LABEL)
 
 
 def validate_scalar(
@@ -52,6 +61,17 @@ def validate_scalar(
     return next_validator(value)
 
 
+def scalar_unit_input_schema() -> core_schema.CoreSchema:
+    """Describe a scalar unit mapping, which can include additional fields."""
+    return core_schema.typed_dict_schema(
+        unit_mapping(
+            core_schema.typed_dict_field(core_schema.float_schema()),
+            core_schema.typed_dict_field(core_schema.str_schema(min_length=1)),
+        ),
+        extra_behavior="allow",
+    )
+
+
 def scalar_schema(
     spec: UnitSpec,
     inner_schema: core_schema.CoreSchema,
@@ -59,26 +79,68 @@ def scalar_schema(
     base: str | None = None,
 ) -> core_schema.CoreSchema:
     """Build the shared scalar validation schema."""
-    unit_input = core_schema.typed_dict_schema(
-        unit_mapping(
-            core_schema.typed_dict_field(core_schema.float_schema()),
-            core_schema.typed_dict_field(core_schema.str_schema(min_length=1)),
-        ),
-        extra_behavior="allow",
-    )
     return core_schema.with_info_wrap_validator_function(
         partial(validate_scalar, spec=spec, base=base),
         inner_schema,
-        json_schema_input_schema=core_schema.union_schema([inner_schema, unit_input]),
+        json_schema_input_schema=core_schema.union_schema(
+            [inner_schema, scalar_unit_input_schema()]
+        ),
         metadata={UNIT_SPEC_METADATA_KEY: spec},
     )
 
 
+def structured_input_schema(
+    inner_schema: core_schema.CoreSchema, *, mixed_sequences: bool
+) -> core_schema.CoreSchema:
+    """Describe bare values and labelled inputs for a structured field."""
+    unit_input = core_schema.typed_dict_schema(
+        unit_mapping(
+            core_schema.typed_dict_field(inner_schema),
+            core_schema.typed_dict_field(core_schema.str_schema(min_length=1)),
+        ),
+        extra_behavior="forbid",
+    )
+    return core_schema.union_schema(
+        [inner_schema, unit_input, scalar_unit_input_schema()]
+        if mixed_sequences
+        else [inner_schema, unit_input]
+    )
+
+
+def mixed_output_schemas(
+    annotation: object, inner_schema: core_schema.CoreSchema, handler: GetCoreSchemaHandler
+) -> tuple[core_schema.CoreSchema, core_schema.CoreSchema]:
+    """Describe scalar output and enveloped sequence output separately when possible."""
+    choices = [item for item in get_args(annotation) if item is not type(None)]
+    node = inner_schema
+    if node["type"] == "definition-ref" and set(node) == {"type", "schema_ref"}:
+        node = handler.resolve_ref_schema(node)
+    if (
+        node["type"] != "union"
+        or "serialization" in node
+        or len(node["choices"]) != len(choices)
+        or any(isinstance(item, tuple) for item in node["choices"])
+    ):
+        # A union-level hook can change the serialized type of either branch.
+        return inner_schema, inner_schema
+    paired = list(zip(choices, node["choices"], strict=True))
+    scalar_schema = core_schema.union_schema(
+        [item for choice, item in paired if not uses_unit_envelope(choice)]
+    )
+    payload_schema = core_schema.union_schema(
+        [item for choice, item in paired if uses_unit_envelope(choice)]
+    )
+    return scalar_schema, payload_schema
+
+
 def structured_schema(
     spec: PerUnitSpec,
-    model_type: type[BaseModel],
+    payload_type: object,
     source_type: object,
     inner_schema: core_schema.CoreSchema,
+    handler: GetCoreSchemaHandler,
+    *,
+    mixed_sequences: bool = False,
 ) -> core_schema.CoreSchema:
     """Build Pydantic validation and serialization for a structured per-unit field.
 
@@ -91,12 +153,16 @@ def structured_schema(
     ----------
     spec : PerUnitSpec
         The optional natural unit and the name of the field's base.
-    model_type : type[BaseModel]
-        The unit-free model class, with any optional annotation removed.
+    payload_type : object
+        The unit-free model or collection type, with any optional annotation removed.
     source_type : object
         The field type supplied by Pydantic, which can also allow ``None``.
     inner_schema : CoreSchema
         Pydantic's schema for that type, including hooks already applied.
+    handler : GetCoreSchemaHandler
+        Resolves a field declared through a named alias.
+    mixed_sequences : bool, optional
+        Keep scalar members of a scalar-or-sequence union unwrapped.
 
     Returns
     -------
@@ -104,10 +170,16 @@ def structured_schema(
         A wrapped field schema with separate input and serialized JSON shapes.
     """
 
-    # Pydantic calls this validator with the input, the inner validator, and
-    # validation info. The closure captures this field's spec and model type.
-    # The owning model's schema-binding pass supplies base_unit later, after
-    # it has collected the base field's unit annotation.
+    # A regular model can itself have scalar `value` and `unit` fields.
+    # Its envelope wraps a mapping. Root models and collections can instead
+    # serialize to a list or scalar, which must be unwrapped on reload.
+    object_model = (
+        isinstance(payload_type, type)
+        and issubclass(payload_type, BaseModel)
+        and not issubclass(payload_type, RootModel)
+    )
+    scalar_root = has_scalar_root(payload_type, include_none=True)
+
     def validate_structured(
         value: object,
         next_validator: core_schema.ValidatorFunctionWrapHandler,
@@ -116,13 +188,26 @@ def structured_schema(
         base_unit: str | None = None,
     ) -> object:
         """Normalize a labelled mapping before calling the model validator."""
-        # Only mappings with a mapping-valued "value" are treated as envelopes.
-        # A model with the same nested shape is ambiguous, and non-mapping
-        # RootModel values are not recognized as envelopes.
+        if mixed_sequences and not (
+            isinstance(value, dict)
+            and {VALUE_KEY, UNIT_KEY} <= value.keys()
+            and is_sequence_value(value[VALUE_KEY])
+        ):
+            return validate_scalar(
+                value, next_validator, info, spec=spec, base=spec.base, base_unit=base_unit
+            )
+        # Non-string units and scalar payloads on ordinary models or
+        # collections can be bare data rather than unit envelopes.
         if (
             isinstance(value, dict)
             and {VALUE_KEY, UNIT_KEY} <= value.keys()
-            and isinstance(value[VALUE_KEY], dict)
+            and isinstance(value[UNIT_KEY], str)
+            and (
+                scalar_root
+                or isinstance(value[VALUE_KEY], dict)
+                or is_sequence_value(value[VALUE_KEY])
+            )
+            and (not object_model or isinstance(value[VALUE_KEY], dict))
         ):
             if set(value) != {VALUE_KEY, UNIT_KEY}:
                 msg = "Structured unit mappings must contain only 'value' and 'unit'"
@@ -148,31 +233,45 @@ def structured_schema(
                 )
                 value = spec.convert_structured_field(
                     value,
-                    annotation=model_type,
+                    annotation=payload_type,
                     input_unit=input_unit,
                     base_value=base_value,
                     base_unit=bound_base_unit,
                 )
         return next_validator(value)
 
-    # The field can be None, but a labelled envelope normally contains a model.
-    # Unwrap only a plain nullable node. A node with additional metadata or a
-    # serializer must stay intact so Pydantic's custom hooks are preserved.
-    value_schema = inner_schema
-    if inner_schema["type"] == "nullable" and set(inner_schema) == {"type", "schema"}:
-        value_schema = inner_schema["schema"]
+    annotation = unit_value_type(source_type, unwrap_optional=False)
+    nullable = get_origin(annotation) in (Union, types.UnionType) and type(None) in get_args(
+        annotation
+    )
+    node = inner_schema
+    if nullable and node["type"] == "definition-ref" and set(node) == {"type", "schema_ref"}:
+        node = handler.resolve_ref_schema(node)
+    # Keep a plain optional outside the unit wrapper: bare null means no field,
+    # but an enveloped null must be validated by the payload type itself.
+    # Do not move the nullable node past user-supplied hooks or serializers.
+    outer_nullable = node["type"] == "nullable" and set(node) <= {"type", "schema", "ref"}
+    if outer_nullable:
+        inner_schema = node["schema"]
 
     # Describe the serialized envelope separately from the accepted input.
     # Its unit is always "pu" because the stored values are already relative.
     # The marker does not include a per-unit rate's time dimension.
+    scalar_output_schema, payload_schema = (
+        mixed_output_schemas(payload_type, inner_schema, handler)
+        if mixed_sequences
+        else (inner_schema, inner_schema)
+    )
     serialized_schema: core_schema.CoreSchema = core_schema.typed_dict_schema(
         unit_mapping(
-            core_schema.typed_dict_field(value_schema),
+            core_schema.typed_dict_field(payload_schema),
             core_schema.typed_dict_field(core_schema.literal_schema([PER_UNIT_LABEL])),
         ),
         extra_behavior="forbid",
     )
-    if type(None) in get_args(source_type):
+    if mixed_sequences:
+        serialized_schema = core_schema.union_schema([scalar_output_schema, serialized_schema])
+    if nullable and not outer_nullable:
         serialized_schema = core_schema.nullable_schema(serialized_schema)
 
     # The wrap serializer has already applied Pydantic's aliases and filters to
@@ -188,23 +287,19 @@ def structured_schema(
     # Advertise both bare model data and labelled mappings as JSON inputs.
     # Runtime conversion still happens in validate_structured before the inner
     # model schema validates the resulting value.
-    unit_input = core_schema.typed_dict_schema(
-        unit_mapping(
-            core_schema.typed_dict_field(value_schema),
-            core_schema.typed_dict_field(core_schema.str_schema(min_length=1)),
-        ),
-        extra_behavior="forbid",
-    )
-    return core_schema.with_info_wrap_validator_function(
+    wrapped = core_schema.with_info_wrap_validator_function(
         validate_structured,
         inner_schema,
-        json_schema_input_schema=core_schema.union_schema([inner_schema, unit_input]),
+        json_schema_input_schema=structured_input_schema(
+            inner_schema, mixed_sequences=mixed_sequences
+        ),
         # The owning model uses this metadata to find and bind the validator.
         metadata={UNIT_SPEC_METADATA_KEY: spec},
         serialization=core_schema.wrap_serializer_function_ser_schema(
-            serialize_structured,
+            partial(serialize_structured, mixed_sequences=mixed_sequences),
             schema=inner_schema,
             return_schema=serialized_result,
             when_used="unless-none",
         ),
     )
+    return core_schema.nullable_schema(wrapped) if outer_nullable else wrapped

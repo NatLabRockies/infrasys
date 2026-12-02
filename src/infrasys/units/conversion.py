@@ -18,6 +18,8 @@ from .validation import (
 )
 
 if TYPE_CHECKING:
+    from pint.facets.plain import PlainUnit
+
     from . import UnitSystem
     from .specs import UnitSpec
 
@@ -85,9 +87,12 @@ def convert_unit_input(
 
     input_value, input_unit = parse_unit_input(value)
 
+    if input_unit == PER_UNIT_LABEL:
+        if not isinstance(spec, PerUnitSpec):
+            msg = "The 'pu' marker is reserved for per-unit fields"
+            raise ValueError(msg)
+        return input_value
     if isinstance(spec, PerUnitSpec):
-        if input_unit == PER_UNIT_LABEL:
-            return input_value
         base_value, base_unit = validate_conversion_base(
             spec, base_value=base_value, base_unit=base_unit
         )
@@ -103,6 +108,18 @@ def convert_unit_input(
     )
 
 
+def relative_quantity(quantity: pint.Quantity, base: pint.Quantity) -> pint.Quantity:
+    """Return a dimensionless ratio or a rate in the declared time unit."""
+    relative = (quantity / base).to_reduced_units()
+    dimensions = relative.dimensionality
+    if not dimensions:
+        return relative.to(ureg.dimensionless)
+    if set(dimensions) == {"[time]"} and dimensions["[time]"] < 0:
+        return relative
+    msg = f"Unit '{quantity.units}' is incompatible with base unit '{base.units}': expected a ratio or rate"
+    raise ValueError(msg)
+
+
 def convert_unit_magnitude(
     input_value: float,
     input_unit: str,
@@ -116,11 +133,7 @@ def convert_unit_magnitude(
         normalized = ureg.Quantity(input_value, input_unit).to(target_unit)
         if base_value is None:
             return float(normalized.magnitude)
-        relative = (normalized / ureg.Quantity(base_value, base_unit)).to_reduced_units()
-        if any(dimension != "[time]" for dimension in relative.dimensionality):
-            msg = f"Unit '{target_unit}' is incompatible with base unit '{base_unit}'"
-            raise ValueError(msg)
-        return float(relative.magnitude)
+        return float(relative_quantity(normalized, ureg.Quantity(base_value, base_unit)).magnitude)
     except pint.UndefinedUnitError as error:
         msg = f"Unknown unit in conversion: {error}"
         raise ValueError(msg) from error
@@ -132,18 +145,20 @@ def convert_unit_magnitude(
         raise ValueError(msg) from error
 
 
-def relative_display_unit(natural_unit: str, base_unit: str) -> tuple[pint.Unit, str]:
+def relative_unit(natural_unit: str, base_unit: str) -> PlainUnit:
+    """Resolve the residual unit of a declared per-unit field."""
+    return relative_quantity(ureg.Quantity(1, natural_unit), ureg.Quantity(1, base_unit)).units
+
+
+def relative_display_unit(natural_unit: str, base_unit: str) -> tuple[PlainUnit, str]:
     """Resolve the residual unit and its per-unit display label."""
-    relative = (ureg.Quantity(1, natural_unit) / ureg.Quantity(1, base_unit)).to_reduced_units()
-    if any(dimension != "[time]" for dimension in relative.dimensionality):
-        msg = f"Unit '{natural_unit}' is incompatible with base unit '{base_unit}'"
-        raise ValueError(msg)
-    symbol = f"{relative.units:~}".replace(" ", "")
+    unit = relative_unit(natural_unit, base_unit)
+    symbol = f"{unit:~}".replace(" ", "")
     if not symbol:
-        return relative.units, PER_UNIT_LABEL
+        return unit, PER_UNIT_LABEL
     if symbol.startswith("1/"):
-        return relative.units, f"{PER_UNIT_LABEL}{symbol[1:]}"
-    return relative.units, f"{PER_UNIT_LABEL}*{symbol}"
+        return unit, f"{PER_UNIT_LABEL}{symbol[1:]}"
+    return unit, f"{PER_UNIT_LABEL}*{symbol}"
 
 
 def format_for_display(
@@ -170,7 +185,8 @@ def format_for_display(
     base_unit : str or None, optional
         Unit declared by the base field.
     system_base : SupportsFloat or None, optional
-        System-wide base used for system-base display.
+        System power base in MVA. Fields based on non-power quantities keep
+        their component-base representation.
 
     Returns
     -------
@@ -205,13 +221,12 @@ def format_for_display(
         )
         return f"{natural.magnitude:.4g} {natural_unit}"
 
-    if unit_system == UnitSystem.SYSTEM_BASE:
-        if base_value is None:
-            return f"{value} {label}"
-        natural_value = value * base_value
-        if system_base is not None:
-            system_pu = natural_value / validate_system_base(system_base)
-            return f"{system_pu:.4g} {label} (system)"
-        return f"{value} {label}"
+    if unit_system == UnitSystem.SYSTEM_BASE and system_base is not None:
+        system_base_value = validate_system_base(system_base)
+        if base_value is not None and base_unit is not None:
+            component_base = ureg.Quantity(base_value, base_unit)
+            if component_base.is_compatible_with("MVA"):
+                system_pu = value * component_base.m_as("MVA") / system_base_value
+                return f"{system_pu:.4g} {label} (system)"
 
     return f"{value} {label}"

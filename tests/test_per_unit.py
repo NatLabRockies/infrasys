@@ -1,8 +1,10 @@
 """Public contracts for natural and per-unit annotations."""
 
 import json
+from collections.abc import Sequence
 from typing import Annotated, Any, Generic, TypeVar, get_args
 
+import pint
 import pytest
 from pydantic import (
     BaseModel,
@@ -12,7 +14,9 @@ from pydantic import (
     GetCoreSchemaHandler,
     GetPydanticSchema,
     PlainSerializer,
+    RootModel,
     SerializationInfo,
+    TypeAdapter,
     ValidationError,
     ValidationInfo,
     WithJsonSchema,
@@ -263,6 +267,38 @@ def test_optional_structured_schema_only_allows_null_for_the_whole_field() -> No
         assert envelope["properties"]["value"]["$ref"].endswith("/Limits")
 
 
+def test_nullable_collection_alias_distinguishes_a_missing_field_from_a_missing_payload() -> None:
+    MaybeSamples = TypeAliasType("MaybeSamples", list[float] | None)
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        samples: Annotated[MaybeSamples, infrasys.PerUnit(base="base")]
+        pair: Annotated[tuple[float, None], infrasys.PerUnit(base="base")] = (0.5, None)
+
+    meter = Meter(samples=None)
+    assert meter.model_dump(mode="json")["samples"] is None
+    assert Meter.model_validate_json(meter.model_dump_json()) == meter
+    properties = Meter.model_json_schema(mode="serialization")["properties"]
+    assert {"type": "null"} in properties["samples"].get("anyOf", [])
+    assert properties["pair"]["type"] == "object"  # Only its second item is nullable.
+    for label in ("MW", "pu"):
+        with pytest.raises(ValidationError):
+            Meter.model_validate({"samples": {"value": None, "unit": label}})
+
+
+def test_nullable_root_model_with_a_null_root_round_trips_distinct_from_none() -> None:
+    class Samples(RootModel[list[float] | None]):
+        pass
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        samples: Annotated[Samples | None, infrasys.PerUnit(base="base")]
+
+    for value in (None, Samples(None), Samples([0.5])):
+        meter = Meter(samples=value)
+        assert Meter.model_validate_json(meter.model_dump_json()) == meter
+
+
 def test_optional_structured_value_preserves_before_validator() -> None:
     class OptionalDevice(infrasys.HasUnits, BaseModel):
         base_power: Annotated[float, infrasys.Unit("MW")]
@@ -321,13 +357,11 @@ def test_optional_schema_preserves_source_dependent_hooks() -> None:
             ),
         )
 
+    OptionalLimits = Annotated[Limits | None, GetPydanticSchema(schema_for_source)]
+
     class OptionalDevice(infrasys.HasUnits, BaseModel):
         base_power: Annotated[float, infrasys.Unit("MW")]
-        limits: Annotated[
-            Limits | None,
-            GetPydanticSchema(schema_for_source),
-            infrasys.PerUnit("MW", base="base_power"),
-        ]
+        limits: Annotated[OptionalLimits, infrasys.PerUnit("MW", base="base_power")]
 
     device = OptionalDevice.model_validate(
         {"base_power": 100, "limits": {"minimum": 0.2, "maximum": 0.8}}
@@ -335,7 +369,12 @@ def test_optional_schema_preserves_source_dependent_hooks() -> None:
     assert device.model_dump(warnings="error")["limits"] == {"value": "optional", "unit": "pu"}
     schema = OptionalDevice.model_json_schema(mode="serialization")["properties"]["limits"]
     envelope = next(item for item in schema["anyOf"] if item.get("type") == "object")
-    assert envelope["properties"]["value"]["type"] == "string"
+    # Wrapping must preserve the native serializer's contract, including its
+    # handling of None, rather than regenerating the hook on non-optional Limits.
+    assert envelope["properties"]["value"] == TypeAdapter(OptionalLimits).json_schema(
+        mode="serialization"
+    )
+    assert OptionalDevice(base_power=100, limits=None).model_dump()["limits"] is None
 
 
 def test_optional_schema_preserves_explicit_json_schema() -> None:
@@ -436,13 +475,27 @@ def test_per_unit_values_inside_lists_require_a_natural_unit_base() -> None:
             values: list[Annotated[float, infrasys.PerUnit("MW", base="relative")]]
 
 
-def test_per_unit_conversion_rejects_an_incompatible_base() -> None:
-    class InvalidBase(infrasys.HasUnits, BaseModel):
-        base_voltage: Annotated[float, infrasys.Unit("kV")]
-        power: Annotated[float, infrasys.PerUnit("MW", base="base_voltage")]
+@pytest.mark.parametrize(("unit", "base_unit"), [("MW", "kV"), ("kWh", "MW")])
+def test_per_unit_declaration_rejects_an_incompatible_base(unit: str, base_unit: str) -> None:
+    with pytest.raises(ValueError, match="incompatible with base"):
 
-    with pytest.raises(ValidationError, match="base"):
-        InvalidBase.model_validate({"base_voltage": 100, "power": {"value": 20, "unit": "MW"}})
+        class InvalidBase(infrasys.HasUnits, BaseModel):
+            base: Annotated[float, infrasys.Unit(base_unit)]
+            power: Annotated[float, infrasys.PerUnit(unit, base="base")]
+
+
+@pytest.mark.parametrize(
+    ("base_unit", "natural_unit"),
+    [("not_a_physical_unit", None), ("not_a_physical_unit", "MW"), ("MW", "not_a_physical_unit")],
+)
+def test_per_unit_declaration_rejects_unknown_units(
+    base_unit: str, natural_unit: str | None
+) -> None:
+    with pytest.raises(pint.UndefinedUnitError, match="not_a_physical_unit"):
+
+        class InvalidBase(infrasys.HasUnits, BaseModel):
+            base: Annotated[float, infrasys.Unit(base_unit)]
+            power: Annotated[float, infrasys.PerUnit(natural_unit, base="base")]
 
 
 def test_labelled_structured_input_validates_units_without_numeric_values() -> None:
@@ -615,6 +668,279 @@ def test_labelled_unit_free_collections_convert_numeric_values() -> None:
     assert device.profile.named == {"maximum": 0.5}
     assert device.profile.pair == (0.1, 0.3)
     assert device.profile.optional == [0.4, 0.6]
+
+
+@pytest.mark.parametrize(("raw", "expected"), [([50.0], [0.5]), ({"a": 25.0}, {"a": 0.25})])
+def test_labelled_collection_unions_convert_the_selected_shape(
+    raw: object, expected: object
+) -> None:
+    class Samples(BaseModel):
+        values: list[float] | dict[str, float]
+        history: Sequence[float]
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")]
+        samples: Annotated[Samples, infrasys.PerUnit(base="base")]
+
+    device = Meter.model_validate(
+        {"base": 100, "samples": {"value": {"values": raw, "history": [75]}, "unit": "MW"}}
+    )
+    assert device.samples.values == expected
+    assert device.samples.history == [0.75]
+    assert Meter.model_validate_json(device.model_dump_json()) == device
+
+
+@pytest.mark.parametrize(
+    "bare", [{"value": 0.25, "unit": 0.75}, {"value": "0.25", "unit": "0.75"}]
+)
+def test_value_and_unit_can_be_keys_in_a_bare_mapping(bare: dict[str, object]) -> None:
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        readings: Annotated[dict[str, float] | list[float], infrasys.PerUnit(base="base")]
+
+    class MappingMeter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        readings: Annotated[dict[str, float], infrasys.PerUnit(base="base")]
+
+    for model in (Meter, MappingMeter):
+        meter = model.model_validate({"readings": bare})
+        assert meter.readings == {"value": 0.25, "unit": 0.75}
+        assert model.model_validate_json(meter.model_dump_json()) == meter
+        labelled = {"value": {"value": 25, "unit": 75}, "unit": "MW"}
+        assert model.model_validate({"readings": labelled}) == meter
+        with pytest.raises(ValidationError):
+            model.model_validate({"readings": {**labelled, "unit": 42}})
+
+
+def test_bare_mapping_can_use_value_and_unit_as_sequence_keys() -> None:
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        readings: Annotated[dict[str, list[float]], infrasys.PerUnit(base="base")]
+
+    readings = {"value": [0.25], "unit": [0.75]}
+    meter = Meter.model_validate({"readings": readings})
+    assert meter.readings == readings
+    assert Meter.model_validate_json(meter.model_dump_json()) == meter
+
+
+def test_bare_mapping_can_use_a_null_value_key() -> None:
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        readings: Annotated[dict[str, float | None], infrasys.PerUnit(base="base")]
+
+    meter = Meter.model_validate({"readings": {"value": None, "unit": "0.75"}})
+    assert meter.readings == {"value": None, "unit": 0.75}
+    assert Meter.model_validate_json(meter.model_dump_json()) == meter
+
+
+def test_scalar_root_model_accepts_a_labelled_scalar() -> None:
+    class Reading(RootModel[float]):
+        pass
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        reading: Annotated[Reading, infrasys.PerUnit(base="base")]
+
+    meter = Meter.model_validate({"reading": {"value": 50, "unit": "MW"}})
+    assert meter.reading.root == 0.5
+    assert Meter.model_validate_json(meter.model_dump_json()) == meter
+
+
+def test_scalar_root_or_mapping_converts_the_selected_payload() -> None:
+    class Reading(RootModel[float]):
+        pass
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        reading: Annotated[Reading | dict[str, float], infrasys.PerUnit(base="base")]
+
+    scalar = Meter.model_validate({"reading": {"value": 50, "unit": "MW"}})
+    assert scalar.reading == Reading(0.5)
+    assert Meter.model_validate_json(scalar.model_dump_json()) == scalar
+    mapping = Meter.model_validate({"reading": {"value": {"a": 25}, "unit": "MW"}})
+    assert mapping.reading == {"a": 0.25}
+    assert Meter.model_validate_json(mapping.model_dump_json()) == mapping
+
+
+def test_nullable_list_root_does_not_conflict_with_a_scalar_root() -> None:
+    class Scalar(RootModel[float]):
+        pass
+
+    class Series(RootModel[list[float] | None]):
+        pass
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        reading: Annotated[Scalar | Series, infrasys.PerUnit(base="base")]
+
+    for value, expected in (
+        (50, Scalar(0.5)),
+        ([25, 75], Series([0.25, 0.75])),
+        (None, Series(None)),
+    ):
+        meter = Meter.model_validate({"reading": {"value": value, "unit": "MW"}})
+        assert meter.reading == expected
+        assert Meter.model_validate_json(meter.model_dump_json()) == meter
+
+
+@pytest.mark.parametrize("label", ["offline", "50", True])
+def test_scalar_root_union_preserves_explicit_labels(label: str | bool) -> None:
+    class Reading(RootModel[float]):
+        pass
+
+    class Payload(BaseModel):
+        reading: Reading | str | bool
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        payload: Annotated[Payload, infrasys.PerUnit(base="base")]
+
+    meter = Meter.model_validate({"payload": {"value": {"reading": label}, "unit": "MW"}})
+    assert meter.payload.reading == label
+    numeric = Meter.model_validate({"payload": {"value": {"reading": 50}, "unit": "MW"}})
+    assert numeric.payload.reading == Reading(0.5)
+
+
+def test_labelled_scalar_root_union_rejects_ambiguous_branches() -> None:
+    class FloatReading(RootModel[float]):
+        pass
+
+    class IntegerReading(RootModel[int]):
+        pass
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        reading: Annotated[FloatReading | IntegerReading, infrasys.PerUnit(base="base")]
+
+    with pytest.raises(ValidationError, match="unambiguous scalar branch"):
+        Meter.model_validate({"reading": {"value": 50, "unit": "MW"}})
+
+
+def test_labelled_collection_union_rejects_ambiguous_element_units() -> None:
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")]
+        samples: Annotated[list[float] | list[str], infrasys.PerUnit(base="base")]
+
+    with pytest.raises(ValidationError, match="unambiguous"):
+        Meter.model_validate({"base": 100, "samples": {"value": ["50"], "unit": "MW"}})
+
+
+@pytest.mark.parametrize(
+    ("natural", "expected"),
+    [
+        ({"value": [], "unit": "MW"}, {"value": [], "unit": "pu"}),
+        ({"value": [25, 50], "unit": "MW"}, {"value": [0.25, 0.5], "unit": "pu"}),
+    ],
+)
+def test_labelled_float_list_and_root_model_use_the_same_envelope(
+    natural: dict[str, object], expected: dict[str, object]
+) -> None:
+    class Samples(RootModel[list[float]]):
+        pass
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")]
+        samples: Annotated[Samples, infrasys.PerUnit(base="base")]
+        plain: Annotated[list[float], infrasys.PerUnit(base="base")]
+
+    device = Meter.model_validate({"base": 100, "samples": natural, "plain": natural})
+    assert device.samples.root == device.plain == expected["value"]
+    assert device.model_dump(mode="json") == {
+        "base": 100.0,
+        "samples": expected,
+        "plain": expected,
+    }
+    assert Meter.model_validate_json(device.model_dump_json()) == device
+
+
+@pytest.mark.parametrize(("values", "natural_values"), [([], []), ([0.25, 0.75], [25, 75])])
+def test_scalar_or_list_per_unit_round_trips_lists_with_one_unit(
+    values: list[float], natural_values: list[int]
+) -> None:
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        samples: Annotated[float | list[float], infrasys.PerUnit(base="base")]
+
+    meter = Meter.model_validate({"samples": values})
+    envelope = {"value": values, "unit": "pu"}
+    assert meter.model_dump(mode="json", warnings="error")["samples"] == envelope
+    assert Meter.model_validate({"samples": envelope}) == meter
+    assert Meter.model_validate_json(meter.model_dump_json(warnings="error")) == meter
+    natural = {"value": natural_values, "unit": "MW"}
+    assert Meter.model_validate({"samples": natural}) == meter
+
+
+def test_scalar_or_list_per_unit_keeps_scalar_behavior() -> None:
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        samples: Annotated[float | list[float], infrasys.PerUnit(base="base")]
+
+    meter = Meter.model_validate({"samples": {"value": 25, "unit": "MW"}})
+    assert meter.samples == 0.25
+    assert meter.model_dump(mode="json", warnings="error")["samples"] == 0.25
+    assert Meter.model_validate_json(meter.model_dump_json(warnings="error")) == meter
+    assert (
+        Meter.model_validate({"samples": {"value": 25, "unit": "MW", "source": "meter"}}) == meter
+    )
+    with pytest.raises(ValidationError):
+        Meter.model_validate({"samples": True})
+
+    choices = Meter.model_json_schema(mode="validation")["properties"]["samples"]["anyOf"]
+    assert any(
+        choice.get("additionalProperties") is not False
+        and choice.get("properties", {}).get("value", {}).get("type") == "number"
+        for choice in choices
+    )
+
+
+def test_scalar_or_list_per_unit_preserves_union_hooks_and_schema() -> None:
+    seen: list[object] = []
+
+    def record(value: object) -> object:
+        seen.append(value)
+        return value
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        samples: Annotated[
+            float | list[float],
+            BeforeValidator(record),
+            PlainSerializer(lambda value: value, return_type=float | list[float]),
+            infrasys.PerUnit(base="base"),
+        ]
+
+    meter = Meter.model_validate({"samples": {"value": [25, 75], "unit": "MW"}})
+    assert meter.samples == [0.25, 0.75]
+    assert seen == [[0.25, 0.75]]
+    assert meter.model_dump(warnings="error")["samples"] == {"value": [0.25, 0.75], "unit": "pu"}
+    assert Meter.model_validate_json(meter.model_dump_json(warnings="error")) == meter
+
+    class PlainMeter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        samples: Annotated[float | list[float], infrasys.PerUnit(base="base")]
+
+    choices = PlainMeter.model_json_schema(mode="serialization")["properties"]["samples"]["anyOf"]
+    assert {choice.get("type") for choice in choices} == {"number", "object"}
+    envelope = next(choice for choice in choices if choice.get("type") == "object")
+    assert envelope["properties"]["value"]["type"] == "array"
+    assert envelope["properties"]["unit"]["const"] == "pu"
+    plain = PlainMeter(samples=[0.25, 0.75])
+    assert plain.model_dump(include={"samples": {1}}, warnings="error") == {
+        "samples": {"value": [0.75], "unit": "pu"}
+    }
+
+
+def test_optional_scalar_or_list_alias_round_trips() -> None:
+    Samples = TypeAliasType("Samples", float | list[float] | None)
+
+    class Meter(infrasys.HasUnits, BaseModel):
+        base: Annotated[float, infrasys.Unit("MW")] = 100
+        samples: Annotated[Samples, infrasys.PerUnit(base="base")]
+
+    for value, expected in ((None, None), (0.25, 0.25), ([], {"value": [], "unit": "pu"})):
+        meter = Meter.model_validate({"samples": value})
+        assert meter.model_dump(warnings="error")["samples"] == expected
+        assert Meter.model_validate_json(meter.model_dump_json(warnings="error")) == meter
 
 
 def test_labelled_structured_values_validate_once_with_context() -> None:

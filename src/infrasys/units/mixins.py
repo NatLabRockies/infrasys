@@ -52,8 +52,9 @@ class HasUnits:
                     # A descriptor can be shared by models with different bases.
                     specs[field_name] = replace(spec, unit=base_unit)
 
+        bound = bind_unit_nodes(schema, model_type=cls, handler=handler, unit_specs=specs)
         cls.unit_specs = specs
-        return bind_unit_nodes(schema, model_type=cls, handler=handler)
+        return bound
 
     @property
     def system_base(self) -> float | None:
@@ -105,7 +106,7 @@ class HasPerUnit(HasUnits, BaseModel):
 
     @property
     def system_base(self) -> float | None:
-        """Return the system base power bound to this model."""
+        """Return the bound system power base in MVA."""
         return self._system_base
 
     def bind_system_base(self, base_power: SupportsFloat | None) -> None:
@@ -114,7 +115,8 @@ class HasPerUnit(HasUnits, BaseModel):
         Parameters
         ----------
         base_power : SupportsFloat or None
-            System base power to bind to this model, or ``None`` to clear it.
+            System base power in MVA, or ``None`` to clear it. Only fields
+            relative to a power base use this reference in system-base display.
 
         Raises
         ------

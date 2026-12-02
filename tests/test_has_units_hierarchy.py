@@ -1,5 +1,7 @@
 """Test the HasUnits vs HasPerUnit class hierarchy."""
 
+import json
+from collections.abc import Sequence
 from typing import Annotated
 
 import pytest
@@ -394,6 +396,49 @@ def test_named_per_unit_aliases_in_lists_resolve_each_models_base(inherit_unit: 
     assert kilo.values == [0.5]
     assert MegawattDevice.model_validate_json(mega.model_dump_json()).values == [0.5]
     assert MegawattDevice.model_json_schema(mode="validation")
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+def test_a_named_collection_and_a_sequence_use_the_owning_base(as_json: bool) -> None:
+    RelativePower = Annotated[float, PerUnit(base="base")]
+    Samples = TypeAliasType("Samples", list[RelativePower])
+
+    class Meter(HasUnits, BaseModel):
+        base: Annotated[float, Unit("MW")]
+        samples: Samples
+        history: Sequence[RelativePower]
+
+    class SmallMeter(Meter):
+        base: Annotated[float, Unit("kW")]
+
+    values = [{"value": 50, "unit": "MW"}]
+    data = {"base": 100, "samples": values, "history": values}
+    for model, expected in ((Meter, 0.5), (SmallMeter, 500.0)):
+        device = (
+            model.model_validate_json(json.dumps(data)) if as_json else model.model_validate(data)
+        )
+        assert device.samples == device.history == [expected]
+
+
+@pytest.mark.parametrize("collection", [False, True])
+def test_late_base_is_rejected_when_the_model_is_defined(collection: bool) -> None:
+    Relative = Annotated[float, PerUnit(base="base")]
+    Payload = TypeAliasType("Payload", list[Relative]) if collection else Relative
+    with pytest.raises(TypeError, match="base.*before.*power"):
+
+        class InvalidOrder(HasUnits, BaseModel):
+            power: Payload
+            base: Annotated[float, Unit("MW")]
+
+
+def test_a_recursive_collection_does_not_partially_bind_its_items() -> None:
+    Relative = Annotated[float, PerUnit(base="base")]
+    Tree = TypeAliasType("Tree", Relative | list["Tree"])
+    with pytest.raises(TypeError, match="recursive collection alias"):
+
+        class InvalidTree(HasUnits, BaseModel):
+            base: Annotated[float, Unit("MW")]
+            samples: Tree
 
 
 def test_field_serializer_on_named_per_unit_alias_is_preserved() -> None:

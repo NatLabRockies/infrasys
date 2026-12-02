@@ -194,11 +194,11 @@ this note is open.
 
 ### `unit_system` is a new concept here, and does not map cleanly
 
-infrasys has `UnitSystem` StrEnums for cost-curve `power_units` and unit display. Both use
-`SYSTEM_BASE`, `COMPONENT_BASE`, and `NATURAL_UNITS`. The time-series path has no unit-system
-concept. Two mismatches must be resolved before adopting the column:
+infrasys has separate `UnitSystem` enums for cost-curve `power_units` and unit display.
+The time-series path has no unit-system concept. Two mismatches must be resolved before
+adopting the column:
 
-- **Naming.** The store uses the lowercase value `component_base`, while infrasys uses
+- **Naming.** The store uses `component_base`, while both infrasys enums use
   `COMPONENT_BASE`. The values need an explicit mapping.
 - **Arity.** The store represents **two** bases; infrasys and IS.jl both name **three**.
   `SYSTEM_BASE` has no storage spelling. IS.jl (2026-08-13) resolved this by *rejecting* a

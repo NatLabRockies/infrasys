@@ -76,10 +76,10 @@ def parse_magnitude(value: object) -> float:
 
 def parse_unit(value: object) -> str:
     """Require a non-empty unit label."""
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str) or not value.strip():
         msg = f"Unit mapping {UNIT_KEY!r} must be a non-empty string"
         raise ValueError(msg)
-    return value
+    return value.strip()
 
 
 def parse_unit_input(value: object) -> tuple[float, str]:

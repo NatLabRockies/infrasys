@@ -11,15 +11,20 @@ Notes
 * ``PerUnit(base="base_power")`` stores values relative to the base and inherits its unit.
 * ``PerUnit("MW/min", base="base_power")`` specifies a different natural unit for a rate.
 * Bare values are already in the field's declared representation. Labelled natural-unit inputs are converted.
-* Structured per-unit fields require unit-free models whose numeric fields share the declared unit.
-* Labelled structured mappings require typed fields and use field names or simple validation aliases.
-* Unit representations (component base, system base, or natural units) affect ``__repr__`` only
+* Declare the natural base before fields that reference it. Their units must form a
+  dimensionless ratio or an inverse-time rate, not energy divided by power.
+* A labelled per-unit list or unit-free model converts each declared numeric value.
+  Its serialized envelope uses the reserved marker ``"pu"`` and reloads without rescaling.
+* Labelled structured mappings require typed fields and field names or simple validation aliases.
+* Display mode is local to the execution context. System-base display uses an MVA power
+  base and leaves non-power fields on their component base.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import StrEnum
 
 from .conversion import convert_to_internal, format_for_display, ureg
@@ -49,22 +54,24 @@ class UnitSystem(StrEnum):
     NATURAL_UNITS = "NATURAL_UNITS"
 
 
-current_unit_system: UnitSystem = UnitSystem.COMPONENT_BASE
+current_unit_system: ContextVar[UnitSystem] = ContextVar(
+    "infrasys_unit_system", default=UnitSystem.COMPONENT_BASE
+)
 
 
 def get_unit_system() -> UnitSystem:
-    """Get the current global unit representation strategy.
+    """Get the unit representation strategy for the current execution context.
 
     Returns
     -------
     UnitSystem
         Current strategy for unit-aware model representations.
     """
-    return current_unit_system
+    return current_unit_system.get()
 
 
 def set_unit_system(unit_system: UnitSystem) -> UnitSystem:
-    """Set and return the active global unit representation strategy.
+    """Set and return the strategy in the current execution context.
 
     Parameters
     ----------
@@ -76,9 +83,8 @@ def set_unit_system(unit_system: UnitSystem) -> UnitSystem:
     UnitSystem
         The strategy active after setting it.
     """
-    global current_unit_system
-    current_unit_system = unit_system
-    return current_unit_system
+    current_unit_system.set(unit_system)
+    return unit_system
 
 
 @contextmanager
@@ -101,12 +107,11 @@ def unit_system(mode: UnitSystem) -> Iterator[None]:
     ...     assert get_unit_system() is UnitSystem.NATURAL_UNITS
     >>> assert get_unit_system() is previous
     """
-    previous = get_unit_system()
-    set_unit_system(mode)
+    token = current_unit_system.set(mode)
     try:
         yield
     finally:
-        set_unit_system(previous)
+        current_unit_system.reset(token)
 
 
 __all__ = [
