@@ -1,239 +1,199 @@
 # Unit-aware models
 
-The unit API is re-exported from `infrasys`. See the
-[units API reference](api/units.md).
-The {py:func}`Unit <infrasys.units.Unit>` helper aliases
-{py:func}`unit_spec <infrasys.units.unit_spec>`. The
-{py:class}`HasUnits <infrasys.units.HasUnits>` and
-{py:class}`HasPerUnit <infrasys.units.HasPerUnit>` mixins use
-{py:class}`UnitSpec <infrasys.units.UnitSpec>` metadata.
+Use unit annotations on Pydantic model fields to accept physical-unit inputs while
+storing ordinary numeric values. Choose the declaration that matches the field:
 
-## Why `Annotated`?
+- A plain `float` has no unit metadata or unit conversion.
+- `Unit("MW")` stores a magnitude in a fixed natural unit.
+- `PerUnit(base="base_power")` stores a value relative to another field.
+- A {py:class}`~infrasys.base_quantity.BaseQuantity` subclass stores a Pint quantity
+  when the value itself needs units and unit-aware arithmetic.
 
-A bare {py:class}`float` field stores a number without unit metadata or automatic
-unit conversion. Use it for dimensionless values or when the surrounding
-application manages units. {py:class}`typing.Annotated` keeps the stored value
-numeric while attaching a unit declaration. It does not convert values itself.
-Pydantic applies the validation hooks from
-{py:class}`~infrasys.units.UnitSpec`, while
-{py:class}`~infrasys.units.HasUnits` resolves base references and adds unit
-information to model representations.
+The helpers and mixins below are exported from `infrasys`. See the
+[units API reference](api/units.md) for their signatures.
 
-### Choosing a field declaration
+## Declare unit-aware fields
 
-- Plain number. A bare {py:class}`float` has no unit contract. It does not
-  parse unit mappings or convert units.
-- Absolute unit, no base. Use the {py:func}`~infrasys.units.Unit` helper,
-  for example `Unit("MW")`, when values should be stored as numeric magnitudes
-  in a fixed physical unit. Numeric inputs are assumed to use that unit.
-  Compatible `{value, unit}` mappings are converted into it. The
-  {py:class}`~infrasys.units.HasUnits` mixin is optional for conversion and is
-  needed only when unit labels should appear in `repr()`.
-- Relative to a model base. Use the same {py:func}`~infrasys.units.Unit`
-  helper with `base=...`, such as `Unit("pu", base="base_power")`, when values
-  should be stored relative to a model field. The
-  {py:class}`~infrasys.units.HasUnits` mixin resolves that field's unit and
-  instance value to convert physical-unit mappings. Numeric inputs are treated
-  as already expressed relative to the base.
-- Pint quantity. Use a domain-specific subclass of
-  {py:class}`~infrasys.base_quantity.BaseQuantity` when the value itself should
-  carry units and support Pint's unit-aware arithmetic. This stores a Pint
-  quantity rather than an ordinary float.
-
-A {py:func}`~infrasys.units.Unit` declaration with `unit="pu"` and no base
-describes values already expressed per-unit. A physical-unit mapping needs a
-base reference to convert. With a base reference, the declared unit can also be
-a physical unit, for example `Unit("MW/min", base="base_power")`; the stored
-number is relative to the base and retains its per-minute rate meaning. A
-{py:class}`~infrasys.units.UnitSpec` contains the base-field name, not the
-instance's base value. The same specification can be used by models with
-different base values.
-
-An absolute {py:func}`~infrasys.units.Unit` field can convert mappings without
-{py:class}`~infrasys.units.HasUnits`. A base-relative field needs the mixin to
-resolve its base unit and value. Without it, pre-normalized numeric values are
-still accepted, but physical-unit mappings cannot be converted. Bare float
-fields do not convert unit mappings.
-
-## Validation and ordinary serialization
-
-This exact model accepts natural-unit mappings and stores normalized numbers:
+Use `typing.Annotated` to attach {py:func}`~infrasys.units.Unit` or
+{py:func}`~infrasys.units.PerUnit` to a field. Put
+{py:class}`~infrasys.units.HasUnits` before `BaseModel` or
+{py:class}`~infrasys.component.Component` in the inheritance list.
 
 ```python
 from typing import Annotated
 
 from pydantic import BaseModel
 
-from infrasys.units import HasUnits, Unit, UnitSystem, unit_system
+from infrasys import HasUnits, PerUnit, Unit
 
 
-class Device(HasUnits, BaseModel):
+class Generator(HasUnits, BaseModel):
     base_power: Annotated[float, Unit("MW")]
-    power: Annotated[float, Unit("pu", base="base_power")]
-    ramp: Annotated[float, Unit("MW/min", base="base_power")]
+    output: Annotated[float, PerUnit(base="base_power")]
+    ramp: Annotated[float, PerUnit("MW/min", base="base_power")]
+    voltage: Annotated[float, Unit("kV")]
 
 
-device = Device.model_validate(
+generator = Generator.model_validate(
     {
         "base_power": 100,
-        "power": {"value": 5000, "unit": "kW"},
+        "output": {"value": 50000, "unit": "kW"},
         "ramp": {"value": 600, "unit": "MW/hour"},
+        "voltage": {"value": 13800, "unit": "V"},
     }
 )
-print(device.model_dump())
-print(device.model_dump_json())
+print(generator.model_dump())
 ```
 
 ```text
-{'base_power': 100.0, 'power': 0.05, 'ramp': 0.1}
-{"base_power":100.0,"power":0.05,"ramp":0.1}
+{'base_power': 100.0, 'output': 0.5, 'ramp': 0.1, 'voltage': 13.8}
 ```
 
-`base_power` is an absolute 100 MW reference. `power` converts 5000 kW to 5 MW,
-then divides by 100 MW to store 0.05 per-unit. `ramp` converts 600 MW/hour to
-10 MW/min, then divides by 100 MW to store 0.1 per minute (a per-unit rate).
-The base metadata does not turn that rate into an ordinary dimensionless power.
+A bare number is already in the field's declared representation. For `Unit`,
+that is the declared natural unit. For `PerUnit`, it is relative to the base.
+A labelled mapping converts from its `unit` before Pydantic validates the field.
+For example, 50000 kW is 50 MW, or 0.5 on a 100 MW base.
 
-Ordinary JSON carries neither these field-unit names nor their base references.
-They remain in the class annotations, exposed through Pydantic field metadata:
+A per-unit base must be a field annotated with a natural `Unit`, declared before
+its dependent field. If the natural unit is omitted from `PerUnit`, it is inherited
+from the base. Specify it for a rate such as `MW/min`. The natural unit divided
+by the base unit must be dimensionless or an inverse-time rate. Converting a
+natural-unit input requires a finite, non-zero base.
 
-```python
-print(Device.model_fields["ramp"].metadata)
-restored = Device.model_validate_json(device.model_dump_json())
-assert restored.model_dump() == device.model_dump()
-print(restored.model_dump_json())
-```
+The label `"pu"` is reserved for an already-normalized per-unit input, such as
+`{"value": 0.5, "unit": "pu"}`. It is not a natural unit for `Unit` or `PerUnit`.
+`Unit` can also convert labelled scalar inputs without `HasUnits`. The mixin adds
+unit-aware representations and resolves bases for `PerUnit` fields.
 
-```text
-[UnitSpec(unit='MW/min', base='base_power')]
-{"base_power":100.0,"power":0.05,"ramp":0.1}
-```
+## Per-unit collections and models
 
-This round trip works because the receiving code uses the same `Device` contract
-and numeric inputs are already internal values. A generic JSON consumer cannot
-infer those units from the numbers. Pydantic's generated JSON Schema describes
-accepted numbers and unit mappings, but does not export the declared unit names
-and base relationships as dedicated schema properties.
-
-## Choosing a display mode
-
-{py:class}`UnitSystem <infrasys.units.UnitSystem>` selects how unit-aware scalar
-fields appear in `repr()`. It does not change stored values or Pydantic
-serialization.
-
-| Strategy | Representation | Choose it when |
-| --- | --- | --- |
-| {py:attr}`DEVICE_BASE <infrasys.units.UnitSystem.DEVICE_BASE>` | Per-unit against each field's device base. This is the default. | You want to compare values relative to each device's own rating or base. |
-| {py:attr}`SYSTEM_BASE <infrasys.units.UnitSystem.SYSTEM_BASE>` | Per-unit against the bound system base. If no base is bound, output falls back to device-base per-unit. | You want to compare power values against a common system base. The same numeric base is applied to every relative field, so avoid this mode for mixed-dimension models such as those with both power and voltage fields. |
-| {py:attr}`NATURAL_UNITS <infrasys.units.UnitSystem.NATURAL_UNITS>` | The per-unit value multiplied by its device base and labeled with the base field's unit. | Physical-unit magnitudes are easier to interpret than per-unit values. Compound rates currently omit their residual time unit in `repr()`. |
-
-For example, this power-only model can be displayed against its device base,
-a shared system base, or in natural units:
+A `PerUnit` field can contain a typed collection or a Pydantic model whose fields
+have no unit annotations of their own. One input unit applies to the numeric
+values in the collection or model. Bare structured values are already per-unit.
 
 ```python
 from typing import Annotated
 
-from infrasys.units import HasPerUnit, Unit, UnitSystem, unit_system
+from pydantic import BaseModel
+
+from infrasys import HasUnits, PerUnit, Unit
 
 
-class PowerDevice(HasPerUnit):
-    base_power: Annotated[float, Unit("MVA")]
-    rating: Annotated[float, Unit("pu", base="base_power")]
+class Limits(BaseModel):
+    minimum: float
+    maximum: float
 
 
-power_device = PowerDevice(base_power=100.0, rating=0.5)
-power_device.bind_system_base(200.0)
-for mode in (UnitSystem.DEVICE_BASE, UnitSystem.SYSTEM_BASE, UnitSystem.NATURAL_UNITS):
-    with unit_system(mode):
-        print(f"{mode.value}: {power_device!r}")
+class Profile(HasUnits, BaseModel):
+    base_power: Annotated[float, Unit("MW")]
+    output: Annotated[float | list[float], PerUnit(base="base_power")]
+    limits: Annotated[Limits, PerUnit(base="base_power")]
+
+
+profile = Profile.model_validate(
+    {
+        "base_power": 100,
+        "output": {"value": [25, 75], "unit": "MW"},
+        "limits": {"value": {"minimum": 20, "maximum": 80}, "unit": "MW"},
+    }
+)
+print(profile.model_dump(mode="json")["output"])
+print(profile.model_dump(mode="json")["limits"])
+print(Profile.model_validate_json(profile.model_dump_json()) == profile)
+
+empty = Profile.model_validate(
+    {"base_power": 100, "output": [], "limits": {"minimum": 0.2, "maximum": 0.8}}
+)
+print(empty.model_dump(mode="json")["output"])
 ```
 
 ```text
-DEVICE_BASE: PowerDevice(base_power='100.0 MVA', rating='0.5 pu')
-SYSTEM_BASE: PowerDevice(base_power='100.0 MVA', rating='0.25 pu (system)')
-NATURAL_UNITS: PowerDevice(base_power='100.0 MVA', rating='50 MVA')
+{'value': [0.25, 0.75], 'unit': 'pu'}
+{'value': {'minimum': 0.2, 'maximum': 0.8}, 'unit': 'pu'}
+True
+{'value': [], 'unit': 'pu'}
 ```
 
-Use {py:func}`set_unit_system <infrasys.units.set_unit_system>` to select and
-return the active global strategy. Use
-{py:func}`unit_system <infrasys.units.unit_system>` for temporary changes that
-restore the previous strategy automatically. For example, natural-unit
-representation changes `repr(device)`, but not its JSON:
+Structured values serialize with a `"pu"` envelope so they can be reloaded without
+converting them twice. A field declared as `float` serializes as a number, as does
+the scalar branch of `float | list[float]`. An optional field set to `None` remains `None`.
+For a labelled collection union, the mapping or sequence branch must be
+unambiguous.
+
+A bare mapping can be ambiguous if its `value` and `unit` entries themselves look
+like a unit envelope. Such inputs are interpreted as envelopes. To preserve the
+mapping as data, wrap it in an additional
+`{"value": ..., "unit": "pu"}` envelope.
+
+## Display unit-aware values
+
+{py:class}`~infrasys.units.UnitSystem` selects how scalar fields appear in
+`repr()`. It does not change stored values or Pydantic serialization.
+{py:class}`~infrasys.units.HasPerUnit` adds an instance-local system base for
+display.
 
 ```python
-with unit_system(UnitSystem.NATURAL_UNITS):
-    print(repr(device))
-    print(device.model_dump_json())
+from typing import Annotated
+
+from infrasys import HasPerUnit, PerUnit, Unit, UnitSystem, unit_system
+
+
+class DisplayGenerator(HasPerUnit):
+    base_power: Annotated[float, Unit("MVA")]
+    output: Annotated[float, PerUnit("MW", base="base_power")]
+    ramp: Annotated[float, PerUnit("MW/min", base="base_power")]
+
+
+device = DisplayGenerator(base_power=100, output=0.5, ramp=0.1)
+device.bind_system_base(200)
+for mode in (UnitSystem.COMPONENT_BASE, UnitSystem.SYSTEM_BASE, UnitSystem.NATURAL_UNITS):
+    with unit_system(mode):
+        print(mode.value, repr(device))
 ```
 
 ```text
-Device(base_power='100.0 MW', power='5 MW', ramp='10 MW')
-{"base_power":100.0,"power":0.05,"ramp":0.1}
+COMPONENT_BASE DisplayGenerator(base_power='100.0 MVA', output='0.5 pu', ramp='0.1 pu/min')
+SYSTEM_BASE DisplayGenerator(base_power='100.0 MVA', output='0.25 pu (system)', ramp='0.05 pu/min (system)')
+NATURAL_UNITS DisplayGenerator(base_power='100.0 MVA', output='50 MW', ramp='10 MW/min')
 ```
 
-The ramp display above is a current limitation: the formatter uses the base
-field's `MW` label, although the physical ramp is 10 MW/min. Neither strategy
-changes the stored 0.1 or its rate contract. This model has no unit-aware JSON
-context that switches these scalar dumps to natural-unit strings or mappings;
-{py:func}`unit_system <infrasys.units.unit_system>` is not a Pydantic
-serialization option.
+`COMPONENT_BASE` is the default. `SYSTEM_BASE` uses the system power base passed
+to {py:meth}`~infrasys.units.HasPerUnit.bind_system_base` in MVA. If no system
+base is bound, values remain on their component base. Fields with a non-power
+base also remain on their component base. Pass `None` to clear the system base.
+`NATURAL_UNITS` displays the declared natural unit, including the time unit of a rate.
 
-## Explicit configuration in the unit API
+{py:func}`~infrasys.units.unit_system` temporarily sets the strategy and restores
+it on exit. The setting is local to the current execution context.
+{py:func}`~infrasys.units.set_unit_system` and
+{py:func}`~infrasys.units.get_unit_system` set and retrieve that context's strategy.
+Only scalar values receive unit formatting. Structured values keep their native
+model representation.
 
-The low-level
-{py:func}`convert_to_internal <infrasys.units.conversion.convert_to_internal>`
-and
-{py:func}`format_for_display <infrasys.units.conversion.format_for_display>`
-functions live in {py:mod}`infrasys.units.conversion`. They take `value`
-positionally and keep configuration keyword-only. The exported
-{py:class}`UnitInput <infrasys.units.schema.UnitInput>` type describes mapping
-inputs to {py:func}`~infrasys.units.conversion.convert_to_internal`. The
-{py:func}`~infrasys.units.Unit` helper and
-{py:class}`~infrasys.units.UnitSpec` take the unit name first and the base-field
-reference as a keyword-only argument.
+## Convert outside a model
 
-This mapping is the interface between input parsing and Pydantic validation and
-serialization. {py:class}`UnitInput <infrasys.units.schema.UnitInput>` describes
-its current shape. Shared key constants keep the implementation aligned, so a
-future serialization change can update the contract and Pydantic hooks
-deliberately. The {py:data}`VALUE_KEY <infrasys.units.schema.VALUE_KEY>` and
-{py:data}`UNIT_KEY <infrasys.units.schema.UNIT_KEY>` constants use
-[typing.Final](https://docs.python.org/3/library/typing.html#typing.Final) so
-type checkers catch accidental reassignment. `Final` has no runtime effect.
+{py:func}`~infrasys.units.convert_to_internal` accepts a number or a
+{py:class}`~infrasys.units.UnitInput` mapping. Pass the unit specification and
+any required base as keyword arguments:
 
-## Other input and persistence contracts
+```python
+from infrasys import PerUnit
+from infrasys.units import convert_to_internal
 
-The mixin precedes `BaseModel` or
-{py:class}`~infrasys.component.Component` in the inheritance list. Numeric
-inputs are already in internal units. A scalar `{value, unit}` mapping
-converts compatible units; a field with a base divides by that base. Declare
-annotated base fields before dependent fields. A zero, missing or nonfinite
-base fails natural-input conversion. Rates preserve the declared residual time
-unit.
 
-Structured model inputs with a base divide their numeric fields by that base.
-For nested {py:class}`~infrasys.units.HasUnits` models, only absolute unit fields
-are divided. Unannotated numeric fields and nested per-unit fields are preserved.
-Structured dumps use `{"value": { ... }, "unit": "pu"}` so revalidation does
-not divide twice. This mapping is distinct from
-{py:meth}`BaseQuantity.to_dict <infrasys.base_quantity.BaseQuantity.to_dict>`'s
-`{value, units}` format. Optional values remain `None`. Scalar dumps remain
-internal numbers. Structured conversion accepts alias-only fields and keeps
-Pydantic validation active when rebuilding converted values. Serialization
-exclusions do not remove required inputs during conversion.
+value = convert_to_internal(
+    {"value": 50, "unit": "MW"},
+    spec=PerUnit(base="base_power"),
+    base_value=100,
+    base_unit="MW",
+)
+print(value)
+```
 
-{py:data}`ureg <infrasys.units.ureg>` is the registry used by
-{py:class}`~infrasys.base_quantity.BaseQuantity`. The annotation API stores
-numbers, while {py:class}`~infrasys.base_quantity.BaseQuantity` stores Pint
-quantities with their units and serialization contract. Neither API silently
-replaces the other.
+```text
+0.5
+```
 
-{py:func}`~infrasys.units.unit_system` temporarily controls representation only.
-The display state is process-global and is not task-local.
-{py:meth}`HasPerUnit.bind_system_base <infrasys.units.HasPerUnit.bind_system_base>`
-supplies instance-local display state. Infrasys
-{py:class}`System <infrasys.system.System>` does not select or bind a power-system
-base automatically. Unit display honors `Field(repr=False)`. Structured values
-retain their native model representation in every display mode; only scalar
-values receive numeric unit formatting. The initial migration preserves the
-source formatting limitations for compound rates.
+{py:func}`~infrasys.units.format_for_display` formats an internal scalar using
+an explicitly selected unit system. Both helpers use the shared
+{py:data}`~infrasys.units.ureg` registry.

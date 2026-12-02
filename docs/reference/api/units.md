@@ -7,11 +7,13 @@ See the [unit-aware model guide](../units.md) for help choosing a field represen
 ```{eval-rst}
 .. autofunction:: infrasys.units.Unit
 
+.. autofunction:: infrasys.units.PerUnit
+
 .. autofunction:: infrasys.units.unit_spec
 
 .. autoclass:: infrasys.units.UnitSpec
 
-.. autoclass:: infrasys.units.schema.UnitInput
+.. autoclass:: infrasys.units.UnitInput
 ```
 
 ## Model mixins
@@ -40,16 +42,9 @@ See the [unit-aware model guide](../units.md) for help choosing a field represen
 ## Conversion functions and registry
 
 ```{eval-rst}
-.. automodule:: infrasys.units.conversion
-   :members: convert_to_internal, format_for_display
+.. autofunction:: infrasys.units.convert_to_internal
+
+.. autofunction:: infrasys.units.format_for_display
 
 .. autodata:: infrasys.units.ureg
-```
-
-## Mapping keys
-
-```{eval-rst}
-.. autodata:: infrasys.units.schema.VALUE_KEY
-
-.. autodata:: infrasys.units.schema.UNIT_KEY
 ```
