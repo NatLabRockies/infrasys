@@ -21,6 +21,8 @@ See the [unit-aware model guide](../units.md) for help choosing a field represen
 ```{eval-rst}
 .. autoclass:: infrasys.units.HasUnits
 
+.. autoattribute:: infrasys.units.HasUnits.unit_specs
+
 .. autoclass:: infrasys.units.HasPerUnit
 
 .. automethod:: infrasys.units.HasPerUnit.bind_system_base
